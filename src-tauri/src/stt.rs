@@ -1,4 +1,4 @@
-//! Transkripsi + terjemahan live: potongan audio -> teks Inggris -> terjemahan Indonesia.
+//! Transkripsi audio live (Groq/OpenAI/Custom) -> Terjemahan Instan Indonesia (Google NMT).
 use crate::{audio, llm};
 use serde_json::json;
 use std::{
@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter};
 
 /// Interval pemeriksaan buffer (ms).
 const TICK_MS: u64 = 150;
-/// Lama hening (ms) yang menandai jeda bicara (diperpendek agar responsif).
+/// Lama hening (ms) yang menandai jeda bicara (responsif).
 const SIL_MS: u32 = 350;
 /// Simpan sedikit audio sebelum bicara agar kata pertama tidak terpotong (≈200 ms).
 const PREROLL: usize = (audio::RATE as usize) * 2 / 10;
@@ -32,14 +32,19 @@ pub fn is_silent(s: &[i16]) -> bool {
     e.sqrt() < SILENCE_RMS
 }
 
-/// Kirim satu potongan audio ke API transkripsi (kompatibel-OpenAI), bahasa Inggris.
-pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> Result<String, String> {
+/// Kirim satu potongan audio ke API transkripsi (Groq/OpenAI/Custom kompatibel OpenAI), bahasa Inggris.
+pub async fn transcribe(
+    base: &str,
+    key: &str,
+    model: &str,
+    samples: &[i16],
+) -> Result<String, String> {
     let bytes = audio::wav_bytes(samples)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;
-    let url = format!("{base}/audio/transcriptions");
+    let url = format!("{}/audio/transcriptions", base.trim_end_matches('/'));
     let mut last_err = String::new();
     for attempt in 0..3u64 {
         let part = reqwest::multipart::Part::bytes(bytes.clone())
@@ -52,7 +57,13 @@ pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> 
             .text("language", "en")
             .text("response_format", "text")
             .text("temperature", "0");
-        match client.post(&url).bearer_auth(key).multipart(form).send().await {
+        let req = if key.trim().is_empty() {
+            client.post(&url).multipart(form)
+        } else {
+            client.post(&url).bearer_auth(key).multipart(form)
+        };
+
+        match req.send().await {
             Ok(r) if r.status().is_success() => return Ok(r.text().await.map_err(|e| e.to_string())?),
             Ok(r) => {
                 let st = r.status();
@@ -71,13 +82,12 @@ pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> 
     Err(format!("Gagal setelah 3 percobaan: {last_err}"))
 }
 
-/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia secara paralel.
+/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia secara instan (Google NMT).
 async fn process_segment(
     app: &AppHandle,
     base: &str,
     key: &str,
     stt_model: &str,
-    llm_model: &str,
     seg: &[i16],
 ) {
     let text = match transcribe(base, key, stt_model, seg).await {
@@ -94,15 +104,12 @@ async fn process_segment(
     // Pancarkan teks Inggris seketika
     let _ = app.emit("transcript", json!({ "en": text }));
 
-    // Terjemahkan secara paralel (asinkron) agar TIDAK menahan aliran audio berikutnya!
+    // Terjemahkan dengan Google Translate NMT instan (sub-100ms) tanpa kuota LLM
     let app_clone = app.clone();
-    let base_s = base.to_string();
-    let key_s = key.to_string();
-    let model_s = llm_model.to_string();
     let text_s = text.to_string();
 
     tauri::async_runtime::spawn(async move {
-        match llm::translate(&base_s, &key_s, &model_s, &text_s).await {
+        match llm::translate_fast(&text_s).await {
             Ok(id) => {
                 let id = id.trim();
                 if !id.is_empty() {
@@ -123,7 +130,6 @@ pub async fn live_loop(
     base: String,
     key: String,
     stt_model: String,
-    llm_model: String,
     buf: Arc<Mutex<Vec<i16>>>,
     stop: Arc<AtomicBool>,
 ) {
@@ -144,7 +150,6 @@ pub async fn live_loop(
             }
         } else if is_silent(&new) {
             if pending.is_empty() {
-                // Simpan ekor hening sebagai "preroll" agar awalan kata tidak hilang.
                 preroll.extend_from_slice(&new);
                 if preroll.len() > PREROLL {
                     let cut = preroll.len() - PREROLL;
@@ -168,13 +173,13 @@ pub async fn live_loop(
             silence_ms = 0;
             preroll.clear();
             if seg.len() >= MIN_SEG && !is_silent(&seg) {
-                process_segment(&app, &base, &key, &stt_model, &llm_model, &seg).await;
+                process_segment(&app, &base, &key, &stt_model, &seg).await;
             }
         }
     }
 
     // Sisa terakhir saat dihentikan.
     if !pending.is_empty() && pending.len() >= MIN_SEG && !is_silent(&pending) {
-        process_segment(&app, &base, &key, &stt_model, &llm_model, &pending).await;
+        process_segment(&app, &base, &key, &stt_model, &pending).await;
     }
 }

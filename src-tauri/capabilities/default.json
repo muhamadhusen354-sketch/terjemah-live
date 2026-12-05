@@ -3,5 +3,9 @@
   "identifier": "default",
   "description": "Izin jendela utama",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "dialog:allow-save"
+  ]
 }

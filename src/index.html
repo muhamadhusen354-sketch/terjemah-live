@@ -7,60 +7,186 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="dot"></span>
-      <h1>Terjemah Live</h1>
-      <span class="sub">Inggris &rarr; Indonesia</span>
-    </div>
-    <div class="right">
-      <label class="chk"><input type="checkbox" id="onTop" /> Selalu di atas</label>
-      <button id="btnSettings" class="btn ghost">Pengaturan</button>
-      <div id="status" class="status off">Siap</div>
-    </div>
-  </header>
-
-  <section id="settings" class="settings hidden">
-    <div class="settings-head">
-      <strong>API Key Groq</strong>
-      <span class="muted">Untuk mesin pengubah suara &rarr; teks</span>
-    </div>
-    <div class="row">
-      <input id="apiKey" type="password" placeholder="Tempel API Key di sini (gsk_...)" autocomplete="off" spellcheck="false" />
-      <button id="btnSaveKey" class="btn primary">Simpan</button>
-    </div>
-    <div class="row between">
-      <span id="keyStatus" class="muted">Memeriksa&hellip;</span>
-      <span class="muted">Buat gratis di: console.groq.com/keys</span>
-    </div>
-    <p class="hint">Key disimpan aman di Windows Credential Manager komputer ini &mdash; tidak ditulis di kode dan tidak dikirim ke mana pun selain Groq.</p>
-  </section>
-
-  <main class="panel">
-    <div class="controls">
-      <button id="btnStart" class="btn primary">Mulai</button>
-      <button id="btnStop" class="btn" disabled>Stop</button>
-      <span class="src">
-        <label for="source">Sumber suara:</label>
-        <select id="source">
-          <option value="mic">Mikrofon (meeting tatap muka)</option>
-          <option value="system">Suara Sistem (Zoom/YouTube)</option>
-          <option value="both">Keduanya</option>
-        </select>
-      </span>
-    </div>
-
-    <section class="output">
-      <div class="pane">
-        <div class="pane-title">Inggris</div>
-        <div id="outEn" class="pane-body placeholder">Teks Inggris dari sumber suara muncul di sini&hellip;</div>
+  <!-- TAMPILAN PENUH NORMAL -->
+  <div id="fullView" class="view-container">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Terjemah Live</h1>
+        <span class="sub">Inggris &rarr; Indonesia</span>
       </div>
-      <div class="pane">
-        <div class="pane-title">Indonesia</div>
-        <div id="outId" class="pane-body placeholder">Hasil terjemahan Indonesia muncul di sini&hellip;</div>
+      <div class="right">
+        <span id="trialBadge" class="badge">Trial 7 Hari</span>
+        <button id="btnMini" class="btn ghost icon-btn" title="Mode Subtitle Mini / Mengambang">&#x25A2; Subtitle Saja</button>
+        <label class="chk"><input type="checkbox" id="onTop" /> Selalu di atas</label>
+        <button id="btnSettings" class="btn ghost">Pengaturan</button>
+        <div id="status" class="status off">Siap</div>
+      </div>
+    </header>
+
+    <!-- PANEL PENGATURAN & LISENSI -->
+    <section id="settings" class="settings hidden">
+      <div class="settings-tabs">
+        <button id="tabBtnApiKey" class="tab-btn active">Kunci API & Provider</button>
+        <button id="tabBtnLicense" class="tab-btn">Lisensi & Perangkat</button>
+      </div>
+
+      <!-- TAB 1: API KEYS -->
+      <div id="tabContentApiKey" class="tab-content">
+        <div class="guide-box">
+          <div class="guide-title">
+            <strong>Cara Mendapatkan API Key Groq Gratis (100% Cepat & Mudah):</strong>
+          </div>
+          <ol class="guide-steps">
+            <li>Buka halaman resmi Groq Console dengan klik tombol di bawah.</li>
+            <li>Login menggunakan akun Google Anda (Gratis).</li>
+            <li>Klik tombol <strong>"Create API Key"</strong> &rarr; Beri nama bebas &rarr; Salin kodenya (diawali <code>gsk_...</code>).</li>
+            <li>Tempel kode tersebut di kolom bawah ini dan klik <strong>Simpan</strong>.</li>
+          </ol>
+          <button id="btnOpenGroq" class="btn outline-btn">&#x1F517; Buka Halaman Groq API Keys (console.groq.com/keys)</button>
+        </div>
+
+        <div class="field-group">
+          <label for="sttProvider">Penyedia Audio Transkripsi (Speech-to-Text):</label>
+          <select id="sttProvider" class="select-field">
+            <option value="groq">Groq Whisper (Sangat Cepat & Gratis - Rekomendasi)</option>
+            <option value="openai">OpenAI Whisper (Cadangan)</option>
+            <option value="custom">Custom Endpoint (Kompatibel OpenAI / Trae Custom)</option>
+          </select>
+        </div>
+
+        <!-- Kolom API Key Groq -->
+        <div id="secGroqKey" class="key-section">
+          <label>API Key Groq:</label>
+          <div class="row">
+            <input id="apiKeyGroq" type="password" placeholder="Tempel API Key Groq di sini (gsk_...)" autocomplete="off" spellcheck="false" />
+            <button id="btnSaveGroqKey" class="btn primary">Simpan</button>
+          </div>
+          <span id="keyStatusGroq" class="muted">Memeriksa...</span>
+        </div>
+
+        <!-- Kolom API Key OpenAI -->
+        <div id="secOpenAiKey" class="key-section hidden">
+          <label>API Key OpenAI (sk-...):</label>
+          <div class="row">
+            <input id="apiKeyOpenAi" type="password" placeholder="Tempel API Key OpenAI di sini (sk-...)" autocomplete="off" spellcheck="false" />
+            <button id="btnSaveOpenAiKey" class="btn primary">Simpan</button>
+          </div>
+          <span id="keyStatusOpenAi" class="muted">Memeriksa...</span>
+        </div>
+
+        <!-- Kolom Custom API Base URL & Model -->
+        <div id="secCustomKey" class="key-section hidden">
+          <label>Custom Base URL (Contoh: https://api.openai.com/v1 atau proxy Anda):</label>
+          <input id="customBaseUrl" type="text" placeholder="https://api.your-custom-ai.com/v1" class="text-input" />
+          
+          <label style="margin-top: 8px;">Model Audio STT (Default: whisper-1):</label>
+          <input id="customSttModel" type="text" placeholder="whisper-1" class="text-input" />
+
+          <label style="margin-top: 8px;">API Key Custom:</label>
+          <div class="row">
+            <input id="apiKeyCustom" type="password" placeholder="Tempel API Key custom Anda" autocomplete="off" spellcheck="false" />
+            <button id="btnSaveCustomConfig" class="btn primary">Simpan Custom</button>
+          </div>
+        </div>
+
+        <p class="hint info-note">
+          Terjemahan Inggris &rarr; Indonesia ditangani langsung oleh <strong>Google Translate NMT Instan (50ms)</strong> secara gratis tanpa kuota dan tanpa API key.
+        </p>
+      </div>
+
+      <!-- TAB 2: LISENSI & PERANGKAT -->
+      <div id="tabContentLicense" class="tab-content hidden">
+        <div class="lic-box">
+          <div class="lic-row">
+            <span class="muted">ID Perangkat (Machine ID):</span>
+            <code id="licMachineId" class="code-box">MEMUAT...</code>
+          </div>
+          <div class="lic-row">
+            <span class="muted">Status Lisensi:</span>
+            <strong id="licStatusText">Trial Aktif</strong>
+          </div>
+          <div class="lic-row">
+            <span class="muted">Sisa Masa Trial:</span>
+            <strong id="licTrialDays" class="text-green">7 Hari</strong>
+          </div>
+        </div>
+
+        <div class="field-group" style="margin-top: 14px;">
+          <label>Punya Kode Lisensi Permanen / Pro? Masukkan di sini:</label>
+          <div class="row">
+            <input id="licKeyInput" type="text" placeholder="Format: TL1.xxxx.xxxx" autocomplete="off" spellcheck="false" />
+            <button id="btnActivateLic" class="btn primary">Aktivasi</button>
+          </div>
+          <span id="licActivateMsg" class="muted">1 lisensi terkunci khusus untuk perangkat ini.</span>
+        </div>
       </div>
     </section>
-  </main>
+
+    <!-- KONTROL UTAMA & OUTPUT -->
+    <main class="panel">
+      <div class="controls">
+        <button id="btnStart" class="btn primary">Mulai</button>
+        <button id="btnStop" class="btn" disabled>Stop</button>
+        <button id="btnClear" class="btn ghost">Bersihkan Teks</button>
+
+        <!-- Tombol Ringkasan & Ekspor -->
+        <button id="btnSummary" class="btn success-btn" title="Buat Ringkasan Notulensi Rapi">&#x1F4CB; Buat Ringkasan</button>
+
+        <span class="src">
+          <label for="source">Sumber suara:</label>
+          <select id="source">
+            <option value="system">Suara Sistem (Zoom/YouTube/Meet)</option>
+            <option value="mic">Mikrofon (Meeting Langsung)</option>
+            <option value="both">Keduanya (Mic + Speaker)</option>
+          </select>
+        </span>
+      </div>
+
+      <section class="output">
+        <div class="pane">
+          <div class="pane-title">Inggris (Suara Asli)</div>
+          <div id="outEn" class="pane-body placeholder">Teks Inggris dari suara akan muncul di sini...</div>
+        </div>
+        <div class="pane">
+          <div class="pane-title">Indonesia (Terjemahan Instan)</div>
+          <div id="outId" class="pane-body placeholder">Hasil terjemahan Indonesia langsung muncul di sini...</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TAMPILAN MINI (FLOATING SUBTITLE OVERLAY) -->
+  <div id="miniView" class="mini-container hidden">
+    <div class="mini-header" data-tauri-drag-region>
+      <span class="mini-badge">Subtitle Live</span>
+      <div class="mini-actions">
+        <button id="btnMiniToggleStart" class="mini-ctrl-btn">&#x25B6;</button>
+        <button id="btnRestoreFull" class="mini-ctrl-btn" title="Kembali ke Layar Penuh">&#x2922;</button>
+      </div>
+    </div>
+    <div id="miniText" class="mini-text">Menunggu pembicara...</div>
+  </div>
+
+  <!-- MODAL RINGKASAN NOTULENSI -->
+  <div id="summaryModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Notulensi & Ringkasan Diskusi AI</h2>
+        <button id="btnCloseModal" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="summaryLoading" class="summary-loading hidden">
+          <span class="spinner"></span> Sedang merangkum pembicaraan ke Bahasa Indonesia yang rapi...
+        </div>
+        <textarea id="summaryText" class="summary-area" placeholder="Hasil ringkasan rapat akan ditampilkan di sini dalam format rapi..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btnDownloadTxt" class="btn ghost">&#x1F4BE; Download TXT (.txt)</button>
+        <button id="btnDownloadDocx" class="btn primary">&#x1F4C4; Download Word (.docx)</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
