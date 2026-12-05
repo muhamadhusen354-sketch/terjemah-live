@@ -1,5 +1,5 @@
-//! Transkripsi live: potongan audio mikrofon -> Groq Whisper -> teks Inggris.
-use crate::audio;
+//! Transkripsi + terjemahan live: potongan audio -> teks Inggris -> terjemahan Indonesia.
+use crate::{audio, llm};
 use serde_json::json;
 use std::{
     sync::{
@@ -69,13 +69,48 @@ pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> 
     Err(format!("Gagal setelah 3 percobaan: {last_err}"))
 }
 
+/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia.
+async fn process_segment(
+    app: &AppHandle,
+    base: &str,
+    key: &str,
+    stt_model: &str,
+    llm_model: &str,
+    seg: &[i16],
+) {
+    let text = match transcribe(base, key, stt_model, seg).await {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = app.emit("error", e);
+            return;
+        }
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let _ = app.emit("transcript", json!({ "en": text }));
+    match llm::translate(base, key, llm_model, text).await {
+        Ok(id) => {
+            let id = id.trim();
+            if !id.is_empty() {
+                let _ = app.emit("translation", json!({ "id": id }));
+            }
+        }
+        Err(e) => {
+            let _ = app.emit("error", e);
+        }
+    }
+}
+
 /// Pekerja latar: mengumpulkan audio dari buffer, memotongnya per kalimat (VAD sederhana),
-/// lalu mengirim tiap kalimat ke Whisper dan memancarkan hasilnya ke tampilan.
+/// lalu menerjemahkan tiap kalimat dan memancarkan hasilnya ke tampilan.
 pub async fn live_loop(
     app: AppHandle,
     base: String,
     key: String,
-    model: String,
+    stt_model: String,
+    llm_model: String,
     buf: Arc<Mutex<Vec<i16>>>,
     stop: Arc<AtomicBool>,
 ) {
@@ -120,28 +155,13 @@ pub async fn live_loop(
             silence_ms = 0;
             preroll.clear();
             if !is_silent(&seg) {
-                match transcribe(&base, &key, &model, &seg).await {
-                    Ok(t) => {
-                        let t = t.trim();
-                        if !t.is_empty() {
-                            let _ = app.emit("transcript", json!({ "en": t }));
-                        }
-                    }
-                    Err(e) => {
-                        let _ = app.emit("error", e);
-                    }
-                }
+                process_segment(&app, &base, &key, &stt_model, &llm_model, &seg).await;
             }
         }
     }
 
     // Sisa terakhir saat dihentikan.
     if !pending.is_empty() && !is_silent(&pending) {
-        if let Ok(t) = transcribe(&base, &key, &model, &pending).await {
-            let t = t.trim();
-            if !t.is_empty() {
-                let _ = app.emit("transcript", json!({ "en": t }));
-            }
-        }
+        process_segment(&app, &base, &key, &stt_model, &llm_model, &pending).await;
     }
 }

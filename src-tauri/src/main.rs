@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Tahap 2: sumber suara (mikrofon / suara sistem) -> Groq Whisper -> teks Inggris.
-// Terjemahan ke Indonesia menyusul pada tahap berikutnya.
+// Sumber suara (mikrofon / suara sistem) -> Groq Whisper (Inggris) -> Groq LLM (Indonesia).
 
 mod audio;
+mod llm;
 mod store;
 mod stt;
 
@@ -11,7 +11,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
 };
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, Window};
 
 /// Penyedia layanan yang dipakai untuk menyimpan API Key.
 const PROVIDER: &str = "groq";
@@ -51,6 +51,12 @@ fn set_source(app: AppHandle, source: String) -> Result<(), String> {
     store::save_settings(&app, &s)
 }
 
+/// Atur agar jendela selalu berada di atas aplikasi lain.
+#[tauri::command]
+fn set_always_on_top(window: Window, on: bool) -> Result<(), String> {
+    window.set_always_on_top(on).map_err(|e| e.to_string())
+}
+
 /// Mulai sesi terjemahan: nyalakan mikrofon dan pekerja transkripsi.
 #[tauri::command]
 fn start_translate(app: AppHandle, state: State<AppState>) -> Result<(), String> {
@@ -79,9 +85,10 @@ fn start_inner(app: &AppHandle, state: &State<AppState>) -> Result<(), String> {
 
     let app2 = app.clone();
     let base = store::STT_BASE.to_string();
-    let model = store::STT_MODEL.to_string();
+    let stt_model = store::STT_MODEL.to_string();
+    let llm_model = store::LLM_MODEL.to_string();
     tauri::async_runtime::spawn(async move {
-        stt::live_loop(app2, base, key, model, buf, stop).await;
+        stt::live_loop(app2, base, key, stt_model, llm_model, buf, stop).await;
     });
     Ok(())
 }
@@ -114,6 +121,7 @@ fn main() {
             has_api_key,
             get_settings,
             set_source,
+            set_always_on_top,
             start_translate,
             stop_translate,
             is_running

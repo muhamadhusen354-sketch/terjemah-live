@@ -11,7 +11,9 @@ const apiKeyEl = document.getElementById("apiKey");
 const btnSaveKey = document.getElementById("btnSaveKey");
 const keyStatusEl = document.getElementById("keyStatus");
 const outEn = document.getElementById("outEn");
+const outId = document.getElementById("outId");
 const sourceEl = document.getElementById("source");
+const onTopEl = document.getElementById("onTop");
 
 function setRunning(on) {
   statusEl.textContent = on ? "Berjalan" : "Siap";
@@ -22,13 +24,13 @@ function setRunning(on) {
   btnStop.classList.toggle("danger", on);
 }
 
-function appendEn(text) {
-  if (outEn.classList.contains("placeholder")) {
-    outEn.textContent = "";
-    outEn.classList.remove("placeholder");
+function append(el, text) {
+  if (el.classList.contains("placeholder")) {
+    el.textContent = "";
+    el.classList.remove("placeholder");
   }
-  outEn.textContent += (outEn.textContent ? "\n" : "") + text;
-  outEn.scrollTop = outEn.scrollHeight;
+  el.textContent += (el.textContent ? "\n" : "") + text;
+  el.scrollTop = el.scrollHeight;
 }
 
 async function refreshKey() {
@@ -48,6 +50,14 @@ sourceEl.addEventListener("change", async () => {
     await invoke("set_source", { source: sourceEl.value });
   } catch (e) {
     alert("Gagal menyimpan sumber suara: " + e);
+  }
+});
+
+onTopEl.addEventListener("change", async () => {
+  try {
+    await invoke("set_always_on_top", { on: onTopEl.checked });
+  } catch (e) {
+    alert("Gagal mengatur jendela: " + e);
   }
 });
 
@@ -90,7 +100,11 @@ btnStop.addEventListener("click", async () => {
 window.addEventListener("DOMContentLoaded", async () => {
   await listen("transcript", (ev) => {
     const p = ev.payload || {};
-    if (p.en) appendEn(p.en);
+    if (p.en) append(outEn, p.en);
+  });
+  await listen("translation", (ev) => {
+    const p = ev.payload || {};
+    if (p.id) append(outId, p.id);
   });
   await listen("error", (ev) => {
     statusEl.textContent = "Gangguan";
