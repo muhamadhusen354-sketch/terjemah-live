@@ -109,7 +109,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await listen("error", (ev) => {
     statusEl.textContent = "Gangguan";
     statusEl.className = "status off";
-    alert("Terjadi gangguan: " + (ev.payload || ""));
+    console.error("TerjemahLive error:", ev.payload);
   });
   await refreshKey();
   try {
