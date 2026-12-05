@@ -107,7 +107,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (p.id) append(outId, p.id);
   });
   await listen("error", (ev) => {
-    statusEl.textContent = "Gangguan";
+    const err = String(ev.payload || "");
+    statusEl.textContent = "Gangguan: " + (err.length > 30 ? err.slice(0, 30) + "..." : err);
     statusEl.className = "status off";
     console.error("TerjemahLive error:", ev.payload);
   });

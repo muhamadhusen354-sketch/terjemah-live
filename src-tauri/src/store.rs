@@ -7,8 +7,8 @@ use tauri::{AppHandle, Manager};
 pub const STT_BASE: &str = "https://api.groq.com/openai/v1";
 /// Model transkripsi Groq: cepat dan cukup akurat untuk ucapan.
 pub const STT_MODEL: &str = "whisper-large-v3-turbo";
-/// Model penerjemah Groq: ringan dan cepat, cocok untuk terjemahan langsung.
-pub const LLM_MODEL: &str = "llama-3.3-8b-versatile";
+/// Model penerjemah Groq: cepat (1000 t/s), model produksi aktif di Groq.
+pub const LLM_MODEL: &str = "openai/gpt-oss-20b";
 /// Nama layanan pada Windows Credential Manager.
 const SERVICE: &str = "TerjemahLive";
 
