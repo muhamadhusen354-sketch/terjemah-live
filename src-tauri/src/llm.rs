@@ -8,14 +8,14 @@ pub async fn translate(base: &str, key: &str, model: &str, text: &str) -> Result
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
-    let prompt = format!(
-        "Terjemahkan teks bahasa Inggris berikut ke Bahasa Indonesia yang natural dan mudah dibaca. \
-         Keluarkan hanya hasil terjemahannya saja, tanpa penjelasan tambahan.\n\n{text}"
-    );
     let body = json!({
         "model": model,
-        "temperature": 0.2,
-        "messages": [{ "role": "user", "content": prompt }]
+        "temperature": 0.1,
+        "max_tokens": 128,
+        "messages": [
+            { "role": "system", "content": "You are a real-time subtitle translator. Translate English speech subtitles to natural Indonesian immediately. Output ONLY the Indonesian translation, nothing else." },
+            { "role": "user", "content": text }
+        ]
     });
     let r = client
         .post(format!("{base}/chat/completions"))

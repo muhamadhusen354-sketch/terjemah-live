@@ -11,13 +11,15 @@ use std::{
 use tauri::{AppHandle, Emitter};
 
 /// Interval pemeriksaan buffer (ms).
-const TICK_MS: u64 = 300;
-/// Lama hening (ms) yang menandai akhir satu kalimat.
-const SIL_MS: u32 = 700;
-/// Simpan sedikit audio sebelum bicara agar kata pertama tidak terpotong (≈300 ms).
-const PREROLL: usize = (audio::RATE as usize) * 3 / 10;
-/// Batas panjang satu kalimat (≈12 s) agar tidak menumpuk.
-const MAX_SEG: usize = (audio::RATE as usize) * 12;
+const TICK_MS: u64 = 150;
+/// Lama hening (ms) yang menandai jeda bicara (diperpendek agar responsif).
+const SIL_MS: u32 = 350;
+/// Simpan sedikit audio sebelum bicara agar kata pertama tidak terpotong (≈200 ms).
+const PREROLL: usize = (audio::RATE as usize) * 2 / 10;
+/// Batas maksimal panjang potongan suara (3 detik) agar tidak menunggu kalimat terlalu panjang.
+const MAX_SEG: usize = (audio::RATE as usize) * 3;
+/// Batas minimal potongan suara (0.8 detik) agar desah nafas/klik mikrofon tidak dikirim.
+const MIN_SEG: usize = (audio::RATE as usize) * 8 / 10;
 /// Ambang energi (RMS) di bawah ini dianggap hening.
 const SILENCE_RMS: f64 = 20.0;
 
@@ -154,14 +156,14 @@ pub async fn live_loop(
             let seg = std::mem::take(&mut pending);
             silence_ms = 0;
             preroll.clear();
-            if !is_silent(&seg) {
+            if seg.len() >= MIN_SEG && !is_silent(&seg) {
                 process_segment(&app, &base, &key, &stt_model, &llm_model, &seg).await;
             }
         }
     }
 
     // Sisa terakhir saat dihentikan.
-    if !pending.is_empty() && !is_silent(&pending) {
+    if !pending.is_empty() && pending.len() >= MIN_SEG && !is_silent(&pending) {
         process_segment(&app, &base, &key, &stt_model, &llm_model, &pending).await;
     }
 }
