@@ -39,7 +39,14 @@
     <div class="controls">
       <button id="btnStart" class="btn primary">Mulai</button>
       <button id="btnStop" class="btn" disabled>Stop</button>
-      <span class="src muted">Sumber: Mikrofon</span>
+      <span class="src">
+        <label for="source">Sumber suara:</label>
+        <select id="source">
+          <option value="mic">Mikrofon (meeting tatap muka)</option>
+          <option value="system">Suara Sistem (Zoom/YouTube)</option>
+          <option value="both">Keduanya</option>
+        </select>
+      </span>
     </div>
 
     <section class="output">

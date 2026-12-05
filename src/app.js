@@ -11,12 +11,14 @@ const apiKeyEl = document.getElementById("apiKey");
 const btnSaveKey = document.getElementById("btnSaveKey");
 const keyStatusEl = document.getElementById("keyStatus");
 const outEn = document.getElementById("outEn");
+const sourceEl = document.getElementById("source");
 
 function setRunning(on) {
   statusEl.textContent = on ? "Berjalan" : "Siap";
   statusEl.className = "status " + (on ? "on" : "off");
   btnStart.disabled = on;
   btnStop.disabled = !on;
+  sourceEl.disabled = on;
   btnStop.classList.toggle("danger", on);
 }
 
@@ -40,6 +42,14 @@ async function refreshKey() {
 }
 
 btnSettings.addEventListener("click", () => settingsEl.classList.toggle("hidden"));
+
+sourceEl.addEventListener("change", async () => {
+  try {
+    await invoke("set_source", { source: sourceEl.value });
+  } catch (e) {
+    alert("Gagal menyimpan sumber suara: " + e);
+  }
+});
 
 btnSaveKey.addEventListener("click", async () => {
   const key = apiKeyEl.value.trim();
@@ -88,6 +98,10 @@ window.addEventListener("DOMContentLoaded", async () => {
     alert("Terjadi gangguan: " + (ev.payload || ""));
   });
   await refreshKey();
+  try {
+    const s = await invoke("get_settings", {});
+    if (s && s.source) sourceEl.value = s.source;
+  } catch (_) {}
   try {
     setRunning(await invoke("is_running", {}));
   } catch (_) {

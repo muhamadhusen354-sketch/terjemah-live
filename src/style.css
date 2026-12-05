@@ -138,4 +138,13 @@ body { display: flex; flex-direction: column; }
 }
 .row input:focus { outline: none; border-color: var(--primary); }
 
-.src { margin-left: auto; }
+.src { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.src select {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.src select:disabled { opacity: .5; }

@@ -1,4 +1,7 @@
-//! Penyimpanan API Key (Windows Credential Manager) dan konstanta penyedia layanan.
+//! Penyimpanan API Key (Windows Credential Manager) dan pengaturan aplikasi.
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
 
 /// Endpoint Groq (kompatibel-OpenAI).
 pub const STT_BASE: &str = "https://api.groq.com/openai/v1";
@@ -6,6 +9,20 @@ pub const STT_BASE: &str = "https://api.groq.com/openai/v1";
 pub const STT_MODEL: &str = "whisper-large-v3-turbo";
 /// Nama layanan pada Windows Credential Manager.
 const SERVICE: &str = "TerjemahLive";
+
+/// Pengaturan aplikasi yang disimpan di komputer pengguna.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Settings {
+    /// Sumber suara: "mic" (mikrofon) | "system" (speaker/loopback) | "both".
+    pub source: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { source: "mic".into() }
+    }
+}
 
 /// Ambil API Key dari Credential Manager (None jika belum diisi).
 pub fn key_get(provider: &str) -> Option<String> {
@@ -24,4 +41,22 @@ pub fn key_set(provider: &str, key: &str) -> Result<(), String> {
         return Ok(());
     }
     e.set_password(key.trim()).map_err(|e| e.to_string())
+}
+
+fn data_dir(app: &AppHandle) -> PathBuf {
+    let d = app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+pub fn load_settings(app: &AppHandle) -> Settings {
+    std::fs::read_to_string(data_dir(app).join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_settings(app: &AppHandle, s: &Settings) -> Result<(), String> {
+    let j = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    std::fs::write(data_dir(app).join("settings.json"), j).map_err(|e| e.to_string())
 }

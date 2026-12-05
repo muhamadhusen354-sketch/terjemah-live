@@ -2,6 +2,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::{
+    collections::VecDeque,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, Mutex,
@@ -106,7 +107,7 @@ fn open_stream(
     Ok(s)
 }
 
-/// Perekam mikrofon live. Sampel 16 kHz mono mengalir ke buffer bersama yang bisa
+/// Perekam audio live. Sampel 16 kHz mono mengalir ke buffer bersama yang bisa
 /// dikuras (drain) oleh pekerja transkripsi.
 pub struct LiveCapture {
     stop: Arc<AtomicBool>,
@@ -115,35 +116,79 @@ pub struct LiveCapture {
 }
 
 impl LiveCapture {
-    pub fn start() -> Result<LiveCapture, String> {
+    /// `use_mic` = mikrofon (meeting langsung); `use_system` = suara speaker/loopback
+    /// (Zoom/Meet/Teams/YouTube). Keduanya boleh aktif bersamaan.
+    pub fn start(use_mic: bool, use_system: bool) -> Result<LiveCapture, String> {
+        if !use_mic && !use_system {
+            return Err("Pilih minimal satu sumber suara.".into());
+        }
         let stop = Arc::new(AtomicBool::new(false));
         let buf = Arc::new(Mutex::new(Vec::<i16>::new()));
         let (stop2, buf2) = (stop.clone(), buf.clone());
         let (tx, rx) = mpsc::sync_channel::<Result<(), String>>(1);
         let handle = std::thread::spawn(move || {
             // Stream cpal tidak boleh pindah thread -> semuanya hidup di thread ini.
-            let host = cpal::default_host();
-            let mic = host.default_input_device().ok_or("Mikrofon tidak ditemukan.")?;
-            let cfg = mic.default_input_config().map_err(e2s)?;
-            let sink = Arc::new(Mutex::new(Sink { rs: Resampler::new(cfg.sample_rate().0), buf: Vec::new() }));
-            let stream = match open_stream(&mic, &cfg, sink.clone()) {
-                Ok(s) => {
+            let setup = || -> Result<_, String> {
+                let host = cpal::default_host();
+                let mic = if use_mic {
+                    let d = host.default_input_device().ok_or("Mikrofon tidak ditemukan.")?;
+                    let c = d.default_input_config().map_err(e2s)?;
+                    let s = Arc::new(Mutex::new(Sink { rs: Resampler::new(c.sample_rate().0), buf: Vec::new() }));
+                    Some((open_stream(&d, &c, s.clone())?, s))
+                } else {
+                    None
+                };
+                let sys = if use_system {
+                    let d = host.default_output_device().ok_or("Perangkat output tidak ditemukan.")?;
+                    let c = d.default_output_config().map_err(e2s)?;
+                    let s = Arc::new(Mutex::new(Sink { rs: Resampler::new(c.sample_rate().0), buf: Vec::new() }));
+                    Some((open_stream(&d, &c, s.clone())?, s))
+                } else {
+                    None
+                };
+                Ok((mic, sys))
+            };
+            let (mic, sys) = match setup() {
+                Ok(v) => {
                     let _ = tx.send(Ok(()));
-                    s
+                    v
                 }
                 Err(e) => {
                     let _ = tx.send(Err(e.clone()));
                     return Err(e);
                 }
             };
+            let mut backlog: VecDeque<i16> = VecDeque::new();
             while !stop2.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(100));
-                let got = std::mem::take(&mut sink.lock().unwrap().buf);
-                if !got.is_empty() {
-                    buf2.lock().unwrap().extend(got);
+                let mi = mic
+                    .as_ref()
+                    .map(|(_, s)| std::mem::take(&mut s.lock().unwrap().buf))
+                    .unwrap_or_default();
+                let si = sys
+                    .as_ref()
+                    .map(|(_, s)| std::mem::take(&mut s.lock().unwrap().buf))
+                    .unwrap_or_default();
+                let mut out = buf2.lock().unwrap();
+                match (&mic, &sys) {
+                    // Keduanya: mikrofon jadi patokan waktu, suara sistem menyusul via backlog.
+                    (Some(_), Some(_)) => {
+                        backlog.extend(si);
+                        while backlog.len() > RATE as usize * 2 {
+                            backlog.pop_front();
+                        }
+                        for m in mi {
+                            let v = m as i32 + backlog.pop_front().unwrap_or(0) as i32;
+                            out.push(v.clamp(-32768, 32767) as i16);
+                        }
+                    }
+                    (Some(_), None) => out.extend(mi),
+                    (None, Some(_)) => out.extend(si),
+                    (None, None) => {}
                 }
             }
-            drop(stream);
+            drop(mic);
+            drop(sys);
             Ok(())
         });
         rx.recv().map_err(e2s)??;

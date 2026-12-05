@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Tahap 2: mikrofon -> Groq Whisper -> teks Inggris di panel "Inggris".
-// Terjemahan ke Indonesia dan sumber speaker menyusul pada tahap berikutnya.
+// Tahap 2: sumber suara (mikrofon / suara sistem) -> Groq Whisper -> teks Inggris.
+// Terjemahan ke Indonesia menyusul pada tahap berikutnya.
 
 mod audio;
 mod store;
@@ -33,6 +33,24 @@ fn has_api_key() -> bool {
     store::key_get(PROVIDER).is_some()
 }
 
+/// Ambil pengaturan aplikasi (mis. sumber suara).
+#[tauri::command]
+fn get_settings(app: AppHandle) -> store::Settings {
+    store::load_settings(&app)
+}
+
+/// Simpan pilihan sumber suara: "mic" | "system" | "both".
+#[tauri::command]
+fn set_source(app: AppHandle, source: String) -> Result<(), String> {
+    let mut s = store::load_settings(&app);
+    s.source = match source.as_str() {
+        "system" => "system".into(),
+        "both" => "both".into(),
+        _ => "mic".into(),
+    };
+    store::save_settings(&app, &s)
+}
+
 /// Mulai sesi terjemahan: nyalakan mikrofon dan pekerja transkripsi.
 #[tauri::command]
 fn start_translate(app: AppHandle, state: State<AppState>) -> Result<(), String> {
@@ -49,7 +67,12 @@ fn start_translate(app: AppHandle, state: State<AppState>) -> Result<(), String>
 fn start_inner(app: &AppHandle, state: &State<AppState>) -> Result<(), String> {
     let key = store::key_get(PROVIDER)
         .ok_or("API Key Groq belum diisi. Buka Pengaturan dan tempel key Anda.")?;
-    let cap = audio::LiveCapture::start()?;
+    let (use_mic, use_sys) = match store::load_settings(app).source.as_str() {
+        "system" => (false, true),
+        "both" => (true, true),
+        _ => (true, false),
+    };
+    let cap = audio::LiveCapture::start(use_mic, use_sys)?;
     let buf = cap.buffer();
     let stop = cap.stop_flag();
     *state.capture.lock().unwrap() = Some(cap);
@@ -89,6 +112,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             save_api_key,
             has_api_key,
+            get_settings,
+            set_source,
             start_translate,
             stop_translate,
             is_running
