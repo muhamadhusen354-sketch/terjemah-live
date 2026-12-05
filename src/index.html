@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terjemah Live</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Terjemah Live</h1>
+      <span class="sub">Inggris &rarr; Indonesia</span>
+    </div>
+    <div id="status" class="status off">Siap</div>
+  </header>
+
+  <main class="panel">
+    <div class="controls">
+      <button id="btnStart" class="btn primary">Mulai</button>
+      <button id="btnStop" class="btn" disabled>Stop</button>
+    </div>
+    <p class="hint">Tahap 1: rangka aplikasi. Mesin suara &amp; terjemahan menyusul.</p>
+
+    <section class="output">
+      <div class="pane">
+        <div class="pane-title">Inggris</div>
+        <div id="outEn" class="pane-body placeholder">Hasil transkripsi akan muncul di sini&hellip;</div>
+      </div>
+      <div class="pane">
+        <div class="pane-title">Indonesia</div>
+        <div id="outId" class="pane-body placeholder">Hasil terjemahan akan muncul di sini&hellip;</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

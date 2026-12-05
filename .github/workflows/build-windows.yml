@@ -1,0 +1,42 @@
+name: Build Windows (Tauri)
+
+# Jalankan manual dari tab Actions, atau otomatis saat push ke branch main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Verifikasi toolchain
+        run: |
+          rustc -V
+          cargo -V
+
+      - name: Pasang tauri-cli v2
+        run: cargo install tauri-cli --version "^2"
+
+      - name: Build
+        run: cargo tauri build
+
+      - name: Unggah hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: terjemah-live
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/terjemah-live.exe
+          if-no-files-found: warn
