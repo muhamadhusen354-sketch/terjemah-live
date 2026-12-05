@@ -1,0 +1,147 @@
+//! Transkripsi live: potongan audio mikrofon -> Groq Whisper -> teks Inggris.
+use crate::audio;
+use serde_json::json;
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+use tauri::{AppHandle, Emitter};
+
+/// Interval pemeriksaan buffer (ms).
+const TICK_MS: u64 = 300;
+/// Lama hening (ms) yang menandai akhir satu kalimat.
+const SIL_MS: u32 = 700;
+/// Simpan sedikit audio sebelum bicara agar kata pertama tidak terpotong (≈300 ms).
+const PREROLL: usize = (audio::RATE as usize) * 3 / 10;
+/// Batas panjang satu kalimat (≈12 s) agar tidak menumpuk.
+const MAX_SEG: usize = (audio::RATE as usize) * 12;
+/// Ambang energi (RMS) di bawah ini dianggap hening.
+const SILENCE_RMS: f64 = 20.0;
+
+/// Deteksi keheningan sederhana dari energi sinyal.
+pub fn is_silent(s: &[i16]) -> bool {
+    if s.is_empty() {
+        return true;
+    }
+    let e: f64 = s.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / s.len() as f64;
+    e.sqrt() < SILENCE_RMS
+}
+
+/// Kirim satu potongan audio ke API transkripsi (kompatibel-OpenAI), bahasa Inggris.
+pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> Result<String, String> {
+    let bytes = audio::wav_bytes(samples)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("{base}/audio/transcriptions");
+    let mut last_err = String::new();
+    for attempt in 0..3u64 {
+        let part = reqwest::multipart::Part::bytes(bytes.clone())
+            .file_name("audio.wav")
+            .mime_str("audio/wav")
+            .map_err(|e| e.to_string())?;
+        let form = reqwest::multipart::Form::new()
+            .part("file", part)
+            .text("model", model.to_string())
+            .text("language", "en")
+            .text("response_format", "text")
+            .text("temperature", "0");
+        match client.post(&url).bearer_auth(key).multipart(form).send().await {
+            Ok(r) if r.status().is_success() => return Ok(r.text().await.map_err(|e| e.to_string())?),
+            Ok(r) => {
+                let st = r.status();
+                last_err = format!(
+                    "{st}: {}",
+                    r.text().await.unwrap_or_default().chars().take(200).collect::<String>()
+                );
+                if st.as_u16() != 429 && !st.is_server_error() {
+                    return Err(format!("API menolak ({last_err})"));
+                }
+            }
+            Err(e) => last_err = e.to_string(),
+        }
+        tokio::time::sleep(Duration::from_millis(1500 * (attempt + 1))).await;
+    }
+    Err(format!("Gagal setelah 3 percobaan: {last_err}"))
+}
+
+/// Pekerja latar: mengumpulkan audio dari buffer, memotongnya per kalimat (VAD sederhana),
+/// lalu mengirim tiap kalimat ke Whisper dan memancarkan hasilnya ke tampilan.
+pub async fn live_loop(
+    app: AppHandle,
+    base: String,
+    key: String,
+    model: String,
+    buf: Arc<Mutex<Vec<i16>>>,
+    stop: Arc<AtomicBool>,
+) {
+    let mut pending: Vec<i16> = Vec::new();
+    let mut preroll: Vec<i16> = Vec::new();
+    let mut silence_ms: u32 = 0;
+
+    while !stop.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(TICK_MS)).await;
+        let new = {
+            let mut g = buf.lock().unwrap();
+            std::mem::take(&mut *g)
+        };
+
+        if new.is_empty() {
+            if !pending.is_empty() {
+                silence_ms += TICK_MS as u32;
+            }
+        } else if is_silent(&new) {
+            if pending.is_empty() {
+                // Simpan ekor hening sebagai "preroll" agar awalan kata tidak hilang.
+                preroll.extend_from_slice(&new);
+                if preroll.len() > PREROLL {
+                    let cut = preroll.len() - PREROLL;
+                    preroll.drain(0..cut);
+                }
+            } else {
+                pending.extend_from_slice(&new);
+                silence_ms += TICK_MS as u32;
+            }
+        } else {
+            if pending.is_empty() {
+                pending.extend_from_slice(&preroll);
+                preroll.clear();
+            }
+            pending.extend_from_slice(&new);
+            silence_ms = 0;
+        }
+
+        if !pending.is_empty() && (silence_ms >= SIL_MS || pending.len() >= MAX_SEG) {
+            let seg = std::mem::take(&mut pending);
+            silence_ms = 0;
+            preroll.clear();
+            if !is_silent(&seg) {
+                match transcribe(&base, &key, &model, &seg).await {
+                    Ok(t) => {
+                        let t = t.trim();
+                        if !t.is_empty() {
+                            let _ = app.emit("transcript", json!({ "en": t }));
+                        }
+                    }
+                    Err(e) => {
+                        let _ = app.emit("error", e);
+                    }
+                }
+            }
+        }
+    }
+
+    // Sisa terakhir saat dihentikan.
+    if !pending.is_empty() && !is_silent(&pending) {
+        if let Ok(t) = transcribe(&base, &key, &model, &pending).await {
+            let t = t.trim();
+            if !t.is_empty() {
+                let _ = app.emit("transcript", json!({ "en": t }));
+            }
+        }
+    }
+}

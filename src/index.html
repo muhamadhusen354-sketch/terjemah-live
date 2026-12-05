@@ -13,24 +13,43 @@
       <h1>Terjemah Live</h1>
       <span class="sub">Inggris &rarr; Indonesia</span>
     </div>
-    <div id="status" class="status off">Siap</div>
+    <div class="right">
+      <button id="btnSettings" class="btn ghost">Pengaturan</button>
+      <div id="status" class="status off">Siap</div>
+    </div>
   </header>
+
+  <section id="settings" class="settings hidden">
+    <div class="settings-head">
+      <strong>API Key Groq</strong>
+      <span class="muted">Untuk mesin pengubah suara &rarr; teks</span>
+    </div>
+    <div class="row">
+      <input id="apiKey" type="password" placeholder="Tempel API Key di sini (gsk_...)" autocomplete="off" spellcheck="false" />
+      <button id="btnSaveKey" class="btn primary">Simpan</button>
+    </div>
+    <div class="row between">
+      <span id="keyStatus" class="muted">Memeriksa&hellip;</span>
+      <span class="muted">Buat gratis di: console.groq.com/keys</span>
+    </div>
+    <p class="hint">Key disimpan aman di Windows Credential Manager komputer ini &mdash; tidak ditulis di kode dan tidak dikirim ke mana pun selain Groq.</p>
+  </section>
 
   <main class="panel">
     <div class="controls">
       <button id="btnStart" class="btn primary">Mulai</button>
       <button id="btnStop" class="btn" disabled>Stop</button>
+      <span class="src muted">Sumber: Mikrofon</span>
     </div>
-    <p class="hint">Tahap 1: rangka aplikasi. Mesin suara &amp; terjemahan menyusul.</p>
 
     <section class="output">
       <div class="pane">
         <div class="pane-title">Inggris</div>
-        <div id="outEn" class="pane-body placeholder">Hasil transkripsi akan muncul di sini&hellip;</div>
+        <div id="outEn" class="pane-body placeholder">Bicara ke mikrofon, hasil transkripsi muncul di sini&hellip;</div>
       </div>
       <div class="pane">
         <div class="pane-title">Indonesia</div>
-        <div id="outId" class="pane-body placeholder">Hasil terjemahan akan muncul di sini&hellip;</div>
+        <div id="outId" class="pane-body placeholder">Hasil terjemahan akan muncul di sini (tahap berikutnya)&hellip;</div>
       </div>
     </section>
   </main>

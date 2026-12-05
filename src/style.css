@@ -103,3 +103,39 @@ body { display: flex; flex-direction: column; }
   white-space: pre-wrap;
 }
 .pane-body.placeholder { color: var(--muted); font-style: italic; font-size: 15px; }
+
+/* ---- tambahan Tahap 2 ---- */
+.topbar .right { display: flex; align-items: center; gap: 12px; }
+
+.btn.ghost { background: transparent; padding: 7px 14px; font-size: 13px; }
+
+.muted { color: var(--muted); font-size: 13px; }
+.muted.ok { color: var(--green); }
+.muted.warn { color: #f59e0b; }
+
+.settings {
+  padding: 16px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings.hidden { display: none; }
+.settings-head { display: flex; align-items: baseline; gap: 10px; }
+
+.row { display: flex; align-items: center; gap: 10px; }
+.row.between { justify-content: space-between; }
+
+.row input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.row input:focus { outline: none; border-color: var(--primary); }
+
+.src { margin-left: auto; }
