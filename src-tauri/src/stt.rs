@@ -71,7 +71,7 @@ pub async fn transcribe(base: &str, key: &str, model: &str, samples: &[i16]) -> 
     Err(format!("Gagal setelah 3 percobaan: {last_err}"))
 }
 
-/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia.
+/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia secara paralel.
 async fn process_segment(
     app: &AppHandle,
     base: &str,
@@ -91,18 +91,29 @@ async fn process_segment(
     if text.is_empty() {
         return;
     }
+    // Pancarkan teks Inggris seketika
     let _ = app.emit("transcript", json!({ "en": text }));
-    match llm::translate(base, key, llm_model, text).await {
-        Ok(id) => {
-            let id = id.trim();
-            if !id.is_empty() {
-                let _ = app.emit("translation", json!({ "id": id }));
+
+    // Terjemahkan secara paralel (asinkron) agar TIDAK menahan aliran audio berikutnya!
+    let app_clone = app.clone();
+    let base_s = base.to_string();
+    let key_s = key.to_string();
+    let model_s = llm_model.to_string();
+    let text_s = text.to_string();
+
+    tauri::async_runtime::spawn(async move {
+        match llm::translate(&base_s, &key_s, &model_s, &text_s).await {
+            Ok(id) => {
+                let id = id.trim();
+                if !id.is_empty() {
+                    let _ = app_clone.emit("translation", json!({ "id": id }));
+                }
+            }
+            Err(e) => {
+                let _ = app_clone.emit("error", e);
             }
         }
-        Err(e) => {
-            let _ = app.emit("error", e);
-        }
-    }
+    });
 }
 
 /// Pekerja latar: mengumpulkan audio dari buffer, memotongnya per kalimat (VAD sederhana),

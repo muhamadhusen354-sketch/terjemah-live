@@ -11,9 +11,10 @@ pub async fn translate(base: &str, key: &str, model: &str, text: &str) -> Result
     let body = json!({
         "model": model,
         "temperature": 0.1,
-        "max_tokens": 128,
+        "max_tokens": 100,
+        "reasoning_format": "hidden",
         "messages": [
-            { "role": "system", "content": "You are a real-time subtitle translator. Translate English speech subtitles to natural Indonesian immediately. Output ONLY the Indonesian translation, nothing else." },
+            { "role": "system", "content": "You are a live speech subtitle translator. Translate English text into natural Indonesian directly. Output ONLY the Indonesian translation without any explanation or reasoning." },
             { "role": "user", "content": text }
         ]
     });
