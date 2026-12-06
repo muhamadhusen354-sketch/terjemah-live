@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Sumber suara (mikrofon / suara sistem) -> STT (Groq/OpenAI/Custom) -> Terjemahan Instan Indonesia (Google NMT) -> Ringkasan Notulensi AI (.docx & .txt).
+// Sumber suara (Speaker Loopback / Mikrofon) -> STT (Groq/Deepgram/Gemini/OpenAI/Custom) -> Terjemahan Instan Indonesia (Google NMT) -> Ringkasan Notulensi AI (.docx & .txt).
 
 mod audio;
 mod docx;
 mod license;
 mod llm;
+mod offline;
 mod store;
 mod stt;
 
@@ -21,7 +22,7 @@ pub struct AppState {
     capture: Mutex<Option<audio::LiveCapture>>,
 }
 
-// ---- API Keys (Groq, OpenAI, Custom) ----
+// ---- API Keys (Groq, Deepgram, Gemini, OpenAI, Custom) ----
 
 #[tauri::command]
 fn save_api_key(provider: String, key: String) -> Result<(), String> {
@@ -46,31 +47,36 @@ fn get_settings(app: AppHandle) -> store::Settings {
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, settings: store::Settings) -> Result<(), String> {
-    store::save_settings(&app, &settings)
+fn save_settings(app: AppHandle, settings: serde_json::Value) -> Result<store::Settings, String> {
+    // Gabungkan perubahan parsial ke pengaturan yang ada (tidak menimpa field lain).
+    store::update_settings(&app, settings)
 }
 
 #[tauri::command]
-fn set_always_on_top(window: Window, on: bool) -> Result<(), String> {
-    window.set_always_on_top(on).map_err(|e| e.to_string())
+fn set_always_on_top(app: AppHandle, window: Window, on: bool) -> Result<(), String> {
+    window.set_always_on_top(on).map_err(|e| e.to_string())?;
+    let _ = store::update_settings(&app, serde_json::json!({ "always_on_top": on }));
+    Ok(())
 }
 
 // ---- Mode Mini / Floating Window Resize ----
 
 #[tauri::command]
-fn set_mini_mode(window: Window, mini: bool) -> Result<(), String> {
-    use tauri::{LogicalPosition, LogicalSize, Position, Size};
+fn set_mini_mode(app: AppHandle, window: Window, mini: bool) -> Result<(), String> {
+    use tauri::{LogicalSize, Size};
     if mini {
-        // Mode mini: bilah subtitle kecil di bagian bawah tengah layar
+        // Mode mini subtitle transparan selalu mengambang di depan
         window
-            .set_size(Size::Logical(LogicalSize::new(680.0, 150.0)))
+            .set_size(Size::Logical(LogicalSize::new(820.0, 160.0)))
             .map_err(|e| e.to_string())?;
         window.set_always_on_top(true).map_err(|e| e.to_string())?;
     } else {
-        // Mode penuh normal
+        // Kembali ke mode penuh: patuhi preferensi "Selalu di Depan" pengguna.
         window
-            .set_size(Size::Logical(LogicalSize::new(920.0, 680.0)))
+            .set_size(Size::Logical(LogicalSize::new(960.0, 700.0)))
             .map_err(|e| e.to_string())?;
+        let on_top = store::load_settings(&app).always_on_top;
+        window.set_always_on_top(on_top).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -90,8 +96,31 @@ fn activate_license(app: AppHandle, key: String) -> Result<license::Status, Stri
 // ---- Mulai / Berhenti Terjemahan ----
 
 #[tauri::command]
-fn start_translate(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+fn start_translate(
+    app: AppHandle,
+    state: State<AppState>,
+    source: Option<String>,
+    provider: Option<String>,
+) -> Result<(), String> {
     license::ensure(&app)?;
+
+    let mut current_settings = store::load_settings(&app);
+    let mut changed = false;
+    if let Some(s) = source {
+        if !s.trim().is_empty() && s != current_settings.source {
+            current_settings.source = s;
+            changed = true;
+        }
+    }
+    if let Some(p) = provider {
+        if !p.trim().is_empty() && p != current_settings.stt_provider {
+            current_settings.stt_provider = p;
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = store::save_settings(&app, &current_settings);
+    }
 
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("Sesi sudah berjalan.".into());
@@ -106,12 +135,34 @@ fn start_translate(app: AppHandle, state: State<AppState>) -> Result<(), String>
 fn start_inner(app: &AppHandle, state: &State<AppState>) -> Result<(), String> {
     let settings = store::load_settings(app);
 
-    // Ambil endpoint dan key sesuai provider STT
-    let (base, key, stt_model) = match settings.stt_provider.as_str() {
+    // Ambil endpoint dan key sesuai provider STT aktif
+    let (provider, base, key, stt_model, offline_model) = match settings.stt_provider.as_str() {
+        "offline" => {
+            if !offline::is_installed(app) {
+                return Err("Model offline belum diunduh. Buka ⚙️ Pengaturan → mode 100% Offline, lalu klik \"Unduh Model Sekali Klik\".".into());
+            }
+            (
+                "offline".to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                Some(offline::model_path(app)),
+            )
+        }
+        "deepgram" => {
+            let k = store::key_get("deepgram")
+                .ok_or("API Key Deepgram belum diisi. Buka Pengaturan untuk mengisi atau klaim saldo $200.")?;
+            ("deepgram".to_string(), "".to_string(), k, "nova-2".to_string(), None)
+        }
+        "gemini" => {
+            let k = store::key_get("gemini")
+                .ok_or("API Key Gemini belum diisi di Pengaturan.")?;
+            ("gemini".to_string(), "".to_string(), k, "gemini-2.0-flash".to_string(), None)
+        }
         "openai" => {
             let k = store::key_get("openai")
                 .ok_or("API Key OpenAI belum diisi di Pengaturan.")?;
-            ("https://api.openai.com/v1".to_string(), k, "whisper-1".to_string())
+            ("openai".to_string(), "https://api.openai.com/v1".to_string(), k, "whisper-1".to_string(), None)
         }
         "custom" => {
             let base = if settings.custom_base_url.trim().is_empty() {
@@ -125,20 +176,21 @@ fn start_inner(app: &AppHandle, state: &State<AppState>) -> Result<(), String> {
             } else {
                 settings.custom_stt_model.trim().to_string()
             };
-            (base, k, m)
+            ("custom".to_string(), base, k, m, None)
         }
         _ => {
             // Default Groq
             let k = store::key_get("groq")
-                .ok_or("API Key Groq belum diisi. Buka Pengaturan untuk mengisi atau ambil gratis.")?;
-            ("https://api.groq.com/openai/v1".to_string(), k, "whisper-large-v3-turbo".to_string())
+                .ok_or("API Key Groq belum diisi. Buka Pengaturan untuk memasukkan kunci gratis Anda.")?;
+            ("groq".to_string(), "https://api.groq.com/openai/v1".to_string(), k, "whisper-large-v3-turbo".to_string(), None)
         }
     };
 
+    // Sumber suara: mic (meeting offline), system (speaker loopback Zoom/GMeet), atau both
     let (use_mic, use_sys) = match settings.source.as_str() {
-        "system" => (false, true),
+        "mic" => (true, false),
         "both" => (true, true),
-        _ => (true, false),
+        _ => (false, true), // Default: speaker laptop / system loopback
     };
 
     let cap = audio::LiveCapture::start(use_mic, use_sys)?;
@@ -148,7 +200,7 @@ fn start_inner(app: &AppHandle, state: &State<AppState>) -> Result<(), String> {
 
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
-        stt::live_loop(app2, base, key, stt_model, buf, stop).await;
+        stt::live_loop(app2, provider, base, key, stt_model, buf, stop, offline_model).await;
     });
     Ok(())
 }
@@ -200,11 +252,12 @@ async fn generate_meeting_summary(
         }
         _ => {
             let k = store::key_get("groq")
-                .ok_or("API Key Groq belum diisi untuk menghasilkan ringkasan.")?;
+                .or_else(|| store::key_get("openai"))
+                .ok_or("API Key Groq / OpenAI diperlukan untuk merangkum hasil rapat.")?;
             (
                 "https://api.groq.com/openai/v1".to_string(),
                 k,
-                "openai/gpt-oss-20b".to_string(),
+                "llama-3.3-70b-versatile".to_string(),
             )
         }
     };
@@ -266,6 +319,18 @@ fn export_docx_file(path: String, markdown_content: String) -> Result<(), String
     std::fs::write(&path, bytes).map_err(|e| format!("Gagal menyimpan file Word: {e}"))
 }
 
+// ---- Model Offline (Whisper Lokal) ----
+
+#[tauri::command]
+async fn download_offline_model(app: AppHandle) -> Result<(), String> {
+    offline::download(&app, offline::MODEL_URL).await
+}
+
+#[tauri::command]
+fn offline_model_installed(app: AppHandle) -> bool {
+    offline::is_installed(&app)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -290,7 +355,9 @@ fn main() {
             is_running,
             generate_meeting_summary,
             export_txt_file,
-            export_docx_file
+            export_docx_file,
+            download_offline_model,
+            offline_model_installed
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan Terjemah Live");

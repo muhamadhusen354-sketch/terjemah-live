@@ -1,422 +1,784 @@
-// Terjemah Live - Client Controller
-const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+// =============================================================================
+// Terjemah Live Pro - Logika Frontend & Integrasi Tauri Desktop IPC
+// =============================================================================
 
-// Element References
+const tauri = window.__TAURI__;
+const invoke = tauri ? tauri.core.invoke : async (cmd, args) => { console.log("Mock Invoke:", cmd, args); return {}; };
+const listen = tauri ? tauri.event.listen : async () => () => {};
+
+// Elemen Antarmuka Utama
 const fullView = document.getElementById("fullView");
 const miniView = document.getElementById("miniView");
-const statusEl = document.getElementById("status");
-const trialBadge = document.getElementById("trialBadge");
-
-const btnStart = document.getElementById("btnStart");
-const btnStop = document.getElementById("btnStop");
-const btnClear = document.getElementById("btnClear");
 const btnMini = document.getElementById("btnMini");
 const btnRestoreFull = document.getElementById("btnRestoreFull");
-const btnMiniToggleStart = document.getElementById("btnMiniToggleStart");
-const btnSettings = document.getElementById("btnSettings");
-const settingsEl = document.getElementById("settings");
+const onTopCheck = document.getElementById("onTop");
+const statusIndicator = document.getElementById("status");
+const trialBadge = document.getElementById("trialBadge");
 
-const onTopEl = document.getElementById("onTop");
-const sourceEl = document.getElementById("source");
-const outEn = document.getElementById("outEn");
-const outId = document.getElementById("outId");
-const miniText = document.getElementById("miniText");
-
-// Tabs & Settings
-const tabBtnApiKey = document.getElementById("tabBtnApiKey");
-const tabBtnLicense = document.getElementById("tabBtnLicense");
-const tabContentApiKey = document.getElementById("tabContentApiKey");
-const tabContentLicense = document.getElementById("tabContentLicense");
-const btnOpenGroq = document.getElementById("btnOpenGroq");
-
-const sttProviderEl = document.getElementById("sttProvider");
-const secGroqKey = document.getElementById("secGroqKey");
-const secOpenAiKey = document.getElementById("secOpenAiKey");
-const secCustomKey = document.getElementById("secCustomKey");
-
-const apiKeyGroq = document.getElementById("apiKeyGroq");
-const btnSaveGroqKey = document.getElementById("btnSaveGroqKey");
-const keyStatusGroq = document.getElementById("keyStatusGroq");
-
-const apiKeyOpenAi = document.getElementById("apiKeyOpenAi");
-const btnSaveOpenAiKey = document.getElementById("btnSaveOpenAiKey");
-const keyStatusOpenAi = document.getElementById("keyStatusOpenAi");
-
-const customBaseUrl = document.getElementById("customBaseUrl");
-const customSttModel = document.getElementById("customSttModel");
-const apiKeyCustom = document.getElementById("apiKeyCustom");
-const btnSaveCustomConfig = document.getElementById("btnSaveCustomConfig");
-
-// License Elements
-const licMachineId = document.getElementById("licMachineId");
-const licStatusText = document.getElementById("licStatusText");
-const licTrialDays = document.getElementById("licTrialDays");
-const licKeyInput = document.getElementById("licKeyInput");
-const btnActivateLic = document.getElementById("btnActivateLic");
-const licActivateMsg = document.getElementById("licActivateMsg");
-
-// Summary Modal Elements
+// Toolbar & Audio Switch
+const btnStart = document.getElementById("btnStart");
+const btnStop = document.getElementById("btnStop");
+const btnSourceSpeaker = document.getElementById("btnSourceSpeaker");
+const btnSourceMic = document.getElementById("btnSourceMic");
+const activeProviderBadge = document.getElementById("activeProviderBadge");
 const btnSummary = document.getElementById("btnSummary");
+const btnClear = document.getElementById("btnClear");
+
+// Feed Percakapan & Subtitle Mini
+const streamFeed = document.getElementById("streamFeed");
+const emptyStatePlaceholder = document.getElementById("emptyStatePlaceholder");
+const miniSubEn = document.getElementById("miniSubEn");
+const miniSubId = document.getElementById("miniSubId");
+const btnMiniToggleStart = document.getElementById("btnMiniToggleStart");
+const btnMiniClear = document.getElementById("btnMiniClear");
+
+// Modal Pengaturan Provider
+const settingsModal = document.getElementById("settingsModal");
+const btnSettings = document.getElementById("btnSettings");
+const btnCloseSettings = document.getElementById("btnCloseSettings");
+const providerCards = document.querySelectorAll(".provider-card");
+
+// Modal Lisensi
+const licenseModal = document.getElementById("licenseModal");
+const btnCloseLicense = document.getElementById("btnCloseLicense");
+const licStatusTitle = document.getElementById("licStatusTitle");
+const licStatusSubtitle = document.getElementById("licStatusSubtitle");
+const licDaysNumber = document.getElementById("licDaysNumber");
+const licMachineHwid = document.getElementById("licMachineHwid");
+const btnCopyHwid = document.getElementById("btnCopyHwid");
+const inputLicenseCode = document.getElementById("inputLicenseCode");
+const btnSubmitActivation = document.getElementById("btnSubmitActivation");
+const licActivationFeedback = document.getElementById("licActivationFeedback");
+
+// Modal Notulensi
 const summaryModal = document.getElementById("summaryModal");
-const btnCloseModal = document.getElementById("btnCloseModal");
+const btnCloseSummary = document.getElementById("btnCloseSummary");
 const summaryLoading = document.getElementById("summaryLoading");
 const summaryText = document.getElementById("summaryText");
 const btnDownloadTxt = document.getElementById("btnDownloadTxt");
 const btnDownloadDocx = document.getElementById("btnDownloadDocx");
 
-// Internal Transcripts Cache
-let fullTranscriptEn = "";
-let fullTranscriptId = "";
+// State Aplikasi
+let isRunning = false;
+let currentSource = "system"; // 'system' (speaker) atau 'mic'
+let currentProvider = "groq"; // 'groq', 'deepgram', 'gemini', 'openai', 'offline'
+let isMiniMode = false;
+let meetingHistory = []; // { en: string, id: string, time: string }
+let currentBubbleEl = null;
 
-// Helper UI state
-function setRunning(on) {
-  statusEl.textContent = on ? "Berjalan" : "Siap";
-  statusEl.className = "status " + (on ? "on" : "off");
-  btnStart.disabled = on;
-  btnStop.disabled = !on;
-  sourceEl.disabled = on;
-  btnStop.classList.toggle("danger", on);
-  btnMiniToggleStart.innerHTML = on ? "&#x25A0;" : "&#x25B6;";
-  btnMiniToggleStart.title = on ? "Stop Terjemahan" : "Mulai Terjemahan";
+// =============================================================================
+// INISIALISASI APLIKASI
+// =============================================================================
+async function initApp() {
+  setupEventListeners();
+  await loadLicenseStatus();
+  await loadAppSettings();
+  await refreshProviderKeyStatus();
+  setupTauriStreams();
 }
 
-function append(el, text) {
-  if (el.classList.contains("placeholder")) {
-    el.textContent = "";
-    el.classList.remove("placeholder");
-  }
-  el.textContent += (el.textContent ? "\n" : "") + text;
-  el.scrollTop = el.scrollHeight;
-}
+// 1. SETUP EVENT LISTENERS
+function setupEventListeners() {
+  // Tombol Kontrol Mulai / Stop
+  btnStart.addEventListener("click", startTranslation);
+  btnStop.addEventListener("click", stopTranslation);
+  btnMiniToggleStart.addEventListener("click", () => {
+    if (isRunning) stopTranslation();
+    else startTranslation();
+  });
 
-// Mode Floating Mini View
-async function switchMiniMode(isMini) {
-  try {
-    await invoke("set_mini_mode", { mini: isMini });
-    if (isMini) {
-      fullView.classList.add("hidden");
-      miniView.classList.remove("hidden");
-    } else {
-      miniView.classList.add("hidden");
-      fullView.classList.remove("hidden");
+  // Sakelar Sumber Suara (Speaker vs Mic)
+  btnSourceSpeaker.addEventListener("click", () => switchAudioSource("system"));
+  btnSourceMic.addEventListener("click", () => switchAudioSource("mic"));
+
+  // Mode Subtitle Bening Transparan
+  btnMini.addEventListener("click", () => toggleMiniMode(true));
+  btnRestoreFull.addEventListener("click", () => toggleMiniMode(false));
+
+  // Checkbox Selalu di Depan
+  onTopCheck.addEventListener("change", async (e) => {
+    try {
+      await invoke("set_always_on_top", { on: e.target.checked });
+    } catch (err) {
+      console.error("Gagal set always on top:", err);
     }
-  } catch (e) {
-    alert("Gagal mengubah mode tampilan: " + e);
-  }
+  });
+
+  // Bersihkan Riwayat
+  btnClear.addEventListener("click", clearTranscriptFeed);
+  btnMiniClear.addEventListener("click", clearTranscriptFeed);
+
+  // Modal Pengaturan Provider
+  btnSettings.addEventListener("click", () => showModal(settingsModal));
+  activeProviderBadge.addEventListener("click", () => showModal(settingsModal));
+  btnCloseSettings.addEventListener("click", () => hideModal(settingsModal));
+
+  // Modal Lisensi & Trial
+  trialBadge.addEventListener("click", () => {
+    loadLicenseStatus();
+    showModal(licenseModal);
+  });
+  btnCloseLicense.addEventListener("click", () => hideModal(licenseModal));
+  btnCopyHwid.addEventListener("click", copyHwidToClipboard);
+  btnSubmitActivation.addEventListener("click", activateLicenseKey);
+
+  // Modal Notulensi Rapat
+  btnSummary.addEventListener("click", openMeetingSummaryModal);
+  btnCloseSummary.addEventListener("click", () => hideModal(summaryModal));
+  btnDownloadTxt.addEventListener("click", () => exportSummaryFile("txt"));
+  btnDownloadDocx.addEventListener("click", () => exportSummaryFile("docx"));
+
+  // Pemilihan Kartu Provider STT
+  providerCards.forEach(card => {
+    card.addEventListener("click", () => {
+      const p = card.getAttribute("data-provider");
+      selectProvider(p);
+    });
+  });
+
+  // Direct External Links ke Dashboard API Provider
+  setupDirectLinkButtons();
+
+  // Tombol Simpan Kunci Mandiri
+  setupSaveKeyButtons();
+
+  // Tombol Unduh Offline 1-Klik
+  setupOfflineDownload();
 }
 
-btnMini.addEventListener("click", () => switchMiniMode(true));
-btnRestoreFull.addEventListener("click", () => switchMiniMode(false));
+// 2. SAKELAR AUDIO SOURCE (SPEAKER VS MIC)
+async function switchAudioSource(source) {
+  if (source === currentSource) return;
+  currentSource = source;
 
-// Tabs switching
-tabBtnApiKey.addEventListener("click", () => {
-  tabBtnApiKey.classList.add("active");
-  tabBtnLicense.classList.remove("active");
-  tabContentApiKey.classList.remove("hidden");
-  tabContentLicense.classList.add("hidden");
-});
-
-tabBtnLicense.addEventListener("click", () => {
-  tabBtnLicense.classList.add("active");
-  tabBtnApiKey.classList.remove("active");
-  tabContentLicense.classList.remove("hidden");
-  tabContentApiKey.classList.add("hidden");
-});
-
-// Toggle Settings Panel
-btnSettings.addEventListener("click", () => {
-  settingsEl.classList.toggle("hidden");
-});
-
-// Buka link Groq API Keys via browser sistem
-btnOpenGroq.addEventListener("click", async () => {
-  try {
-    await invoke("open_external_url", { url: "https://console.groq.com/keys" });
-  } catch (_) {
-    window.open("https://console.groq.com/keys", "_blank");
-  }
-});
-
-// Provider Selector Switch
-function updateProviderSections() {
-  const prov = sttProviderEl.value;
-  secGroqKey.classList.toggle("hidden", prov !== "groq");
-  secOpenAiKey.classList.toggle("hidden", prov !== "openai");
-  secCustomKey.classList.toggle("hidden", prov !== "custom");
-}
-
-sttProviderEl.addEventListener("change", async () => {
-  updateProviderSections();
-  try {
-    const s = await invoke("get_settings", {});
-    s.stt_provider = sttProviderEl.value;
-    await invoke("save_settings", { settings: s });
-  } catch (e) {
-    console.error("Gagal menyimpan pilihan provider:", e);
-  }
-});
-
-// API Key Check & Save
-async function refreshKeyStatus() {
-  try {
-    const hasGroq = await invoke("has_api_key", { provider: "groq" });
-    keyStatusGroq.textContent = hasGroq ? "API Key Groq Tersimpan \u2713" : "API Key Groq belum diisi";
-    keyStatusGroq.className = "muted " + (hasGroq ? "ok" : "warn");
-
-    const hasOpenAi = await invoke("has_api_key", { provider: "openai" });
-    keyStatusOpenAi.textContent = hasOpenAi ? "API Key OpenAI Tersimpan \u2713" : "API Key OpenAI belum diisi";
-    keyStatusOpenAi.className = "muted " + (hasOpenAi ? "ok" : "warn");
-  } catch (e) {
-    console.error("Gagal memeriksa key:", e);
-  }
-}
-
-btnSaveGroqKey.addEventListener("click", async () => {
-  const key = apiKeyGroq.value.trim();
-  if (!key) return alert("Silakan tempel API Key Groq terlebih dahulu.");
-  try {
-    await invoke("save_api_key", { provider: "groq", key });
-    apiKeyGroq.value = "";
-    await refreshKeyStatus();
-    alert("API Key Groq berhasil disimpan.");
-  } catch (e) {
-    alert("Gagal menyimpan Groq key: " + e);
-  }
-});
-
-btnSaveOpenAiKey.addEventListener("click", async () => {
-  const key = apiKeyOpenAi.value.trim();
-  if (!key) return alert("Silakan tempel API Key OpenAI terlebih dahulu.");
-  try {
-    await invoke("save_api_key", { provider: "openai", key });
-    apiKeyOpenAi.value = "";
-    await refreshKeyStatus();
-    alert("API Key OpenAI berhasil disimpan.");
-  } catch (e) {
-    alert("Gagal menyimpan OpenAI key: " + e);
-  }
-});
-
-btnSaveCustomConfig.addEventListener("click", async () => {
-  try {
-    const s = await invoke("get_settings", {});
-    s.custom_base_url = customBaseUrl.value.trim();
-    s.custom_stt_model = customSttModel.value.trim() || "whisper-1";
-    await invoke("save_settings", { settings: s });
-
-    const key = apiKeyCustom.value.trim();
-    if (key) {
-      await invoke("save_api_key", { provider: "custom", key });
-      apiKeyCustom.value = "";
-    }
-    alert("Konfigurasi Custom API berhasil disimpan.");
-  } catch (e) {
-    alert("Gagal menyimpan konfigurasi custom: " + e);
-  }
-});
-
-// Lisensi & Status Trial 7 Hari
-async function refreshLicense() {
-  try {
-    const st = await invoke("get_license_status", {});
-    licMachineId.textContent = st.machine;
-
-    if (st.licensed) {
-      licStatusText.textContent = "Lisensi Pro Permanen";
-      licStatusText.className = "text-green";
-      licTrialDays.textContent = "Aktif Selamanya";
-      trialBadge.textContent = "Pro Aktif";
-      trialBadge.className = "badge pro";
-    } else if (st.trial_days_left > 0) {
-      licStatusText.textContent = "Trial Gratis";
-      licStatusText.className = "text-green";
-      licTrialDays.textContent = st.trial_days_left + " Hari Lagi";
-      trialBadge.textContent = "Trial: " + st.trial_days_left + " Hari";
-      trialBadge.className = "badge";
-    } else {
-      licStatusText.textContent = "Masa Trial Habis";
-      licStatusText.className = "text-red";
-      licTrialDays.textContent = "0 Hari (Expired)";
-      trialBadge.textContent = "Trial Habis";
-      trialBadge.className = "badge expired";
-    }
-  } catch (e) {
-    console.error("Gagal memeriksa lisensi:", e);
-  }
-}
-
-btnActivateLic.addEventListener("click", async () => {
-  const key = licKeyInput.value.trim();
-  if (!key) return alert("Masukkan kode lisensi.");
-  try {
-    const res = await invoke("activate_license", { key });
-    licActivateMsg.textContent = "Lisensi berhasil diaktifkan!";
-    licActivateMsg.className = "muted ok";
-    licKeyInput.value = "";
-    await refreshLicense();
-    alert("Selamat! Lisensi Pro berhasil diaktifkan di perangkat ini.");
-  } catch (e) {
-    licActivateMsg.textContent = "Aktivasi gagal: " + e;
-    licActivateMsg.className = "muted text-red";
-    alert("Gagal aktivasi: " + e);
-  }
-});
-
-// Audio & Windows Options
-sourceEl.addEventListener("change", async () => {
-  try {
-    const s = await invoke("get_settings", {});
-    s.source = sourceEl.value;
-    await invoke("save_settings", { settings: s });
-  } catch (e) {
-    alert("Gagal menyimpan sumber suara: " + e);
-  }
-});
-
-onTopEl.addEventListener("change", async () => {
-  try {
-    await invoke("set_always_on_top", { on: onTopEl.checked });
-  } catch (e) {
-    alert("Gagal mengatur jendela: " + e);
-  }
-});
-
-// Start / Stop
-async function startSession() {
-  btnStart.disabled = true;
-  try {
-    await invoke("start_translate", {});
-    setRunning(true);
-  } catch (e) {
-    btnStart.disabled = false;
-    alert(String(e));
-  }
-}
-
-async function stopSession() {
-  try {
-    await invoke("stop_translate", {});
-    setRunning(false);
-  } catch (e) {
-    alert("Gagal menghentikan: " + e);
-  }
-}
-
-btnStart.addEventListener("click", startSession);
-btnStop.addEventListener("click", stopSession);
-
-btnMiniToggleStart.addEventListener("click", async () => {
-  const running = await invoke("is_running", {});
-  if (running) {
-    await stopSession();
+  if (source === "system") {
+    btnSourceSpeaker.classList.add("active");
+    btnSourceMic.classList.remove("active");
   } else {
-    await startSession();
+    btnSourceMic.classList.add("active");
+    btnSourceSpeaker.classList.remove("active");
   }
-});
 
-// Clear Text
-btnClear.addEventListener("click", () => {
-  outEn.textContent = "Teks Inggris dari suara akan muncul di sini...";
-  outEn.classList.add("placeholder");
-  outId.textContent = "Hasil terjemahan Indonesia langsung muncul di sini...";
-  outId.classList.add("placeholder");
-  miniText.textContent = "Menunggu pembicara...";
-  fullTranscriptEn = "";
-  fullTranscriptId = "";
-});
+  // Simpan ke settings Rust
+  try {
+    await invoke("save_settings", { settings: { source: currentSource } });
+  } catch (err) {
+    console.error("Gagal menyimpan setting source:", err);
+  }
 
-// Ringkasan Notulensi AI (.docx & .txt)
-btnSummary.addEventListener("click", async () => {
-  summaryModal.classList.remove("hidden");
+  // Jika sedang berjalan, restart capture agar beralih stream
+  if (isRunning) {
+    statusIndicator.textContent = "Beralih Audio...";
+    await stopTranslation();
+    setTimeout(startTranslation, 300);
+  }
+}
+
+// 3. SELEKSI PROVIDER STT
+async function selectProvider(provider) {
+  currentProvider = provider;
+  providerCards.forEach(c => {
+    c.classList.toggle("selected", c.getAttribute("data-provider") === provider);
+  });
+
+  // Tampilkan detail section yang sesuai
+  const detailSections = {
+    groq: document.getElementById("detailGroq"),
+    deepgram: document.getElementById("detailDeepgram"),
+    gemini: document.getElementById("detailGemini"),
+    openai: document.getElementById("detailOpenAi"),
+    offline: document.getElementById("detailOffline"),
+  };
+
+  Object.keys(detailSections).forEach(k => {
+    if (detailSections[k]) {
+      detailSections[k].classList.toggle("hidden", k !== provider);
+    }
+  });
+
+  // Update Badge di Toolbar Utama
+  updateToolbarProviderBadge();
+
+  // Simpan provider aktif ke backend
+  try {
+    await invoke("save_settings", { settings: { provider: currentProvider } });
+  } catch (err) {
+    console.error("Gagal simpan provider:", err);
+  }
+
+  refreshProviderKeyStatus();
+}
+
+function updateToolbarProviderBadge() {
+  const map = {
+    groq: "⚡ STT: Groq Whisper (Gratis)",
+    deepgram: "🎙️ STT: Deepgram Nova-2 ($200 Saldo)",
+    gemini: "✨ STT: Google Gemini 2.0 (Free)",
+    openai: "🌐 STT: OpenAI Whisper (Berbayar)",
+    offline: "💻 STT: 100% Offline Lokal",
+  };
+  activeProviderBadge.textContent = map[currentProvider] || `STT: ${currentProvider}`;
+}
+
+// 4. DIRECT LINKS KE WEB DASHBOARD API
+function setupDirectLinkButtons() {
+  const openUrl = async (url) => {
+    try {
+      await invoke("open_external_url", { url });
+    } catch {
+      window.open(url, "_blank");
+    }
+  };
+
+  document.getElementById("btnLinkGroq")?.addEventListener("click", () => {
+    openUrl("https://console.groq.com/keys");
+  });
+  document.getElementById("btnLinkDeepgram")?.addEventListener("click", () => {
+    openUrl("https://console.deepgram.com");
+  });
+  document.getElementById("btnLinkGemini")?.addEventListener("click", () => {
+    openUrl("https://aistudio.google.com/apikey");
+  });
+  document.getElementById("btnLinkOpenAi")?.addEventListener("click", () => {
+    openUrl("https://platform.openai.com/api-keys");
+  });
+}
+
+// 5. PENYIMPANAN KEY MANDIRI TIAP PROVIDER
+function setupSaveKeyButtons() {
+  const saveKey = async (provider, inputId, statusId) => {
+    const input = document.getElementById(inputId);
+    const status = document.getElementById(statusId);
+    const key = (input.value || "").trim();
+
+    if (!key) {
+      status.textContent = "Kunci tidak boleh kosong.";
+      status.className = "key-hint-status warn";
+      return;
+    }
+
+    status.textContent = "Menyimpan ke Windows Credential Manager...";
+    status.className = "key-hint-status";
+
+    try {
+      await invoke("save_api_key", { provider, key });
+      status.textContent = "✓ Kunci berhasil disimpan aman!";
+      status.className = "key-hint-status ok";
+      input.value = "";
+      refreshProviderKeyStatus();
+    } catch (err) {
+      status.textContent = "Gagal menyimpan: " + err;
+      status.className = "key-hint-status err";
+    }
+  };
+
+  document.getElementById("btnSaveKeyGroq")?.addEventListener("click", () => {
+    saveKey("groq", "inputKeyGroq", "statusKeyGroq");
+  });
+  document.getElementById("btnSaveKeyDeepgram")?.addEventListener("click", () => {
+    saveKey("deepgram", "inputKeyDeepgram", "statusKeyDeepgram");
+  });
+  document.getElementById("btnSaveKeyGemini")?.addEventListener("click", () => {
+    saveKey("gemini", "inputKeyGemini", "statusKeyGemini");
+  });
+  document.getElementById("btnSaveKeyOpenAi")?.addEventListener("click", () => {
+    saveKey("openai", "inputKeyOpenAi", "statusKeyOpenAi");
+  });
+}
+
+// 6. PERIKSA STATUS KUNCI DI WINDOWS CREDENTIAL MANAGER
+async function refreshProviderKeyStatus() {
+  const check = async (provider, statusId) => {
+    const el = document.getElementById(statusId);
+    if (!el) return;
+    try {
+      const hasKey = await invoke("has_api_key", { provider });
+      if (hasKey) {
+        el.textContent = "✓ API Key aktif tersimpan di Credential Manager.";
+        el.className = "key-hint-status ok";
+      } else {
+        el.textContent = "Belum ada kunci tersimpan. Masukkan API Key di atas.";
+        el.className = "key-hint-status warn";
+      }
+    } catch {
+      el.textContent = "Status kunci siap diisi.";
+    }
+  };
+
+  await check("groq", "statusKeyGroq");
+  await check("deepgram", "statusKeyDeepgram");
+  await check("gemini", "statusKeyGemini");
+  await check("openai", "statusKeyOpenAi");
+}
+
+// 7. OFFLINE DOWNLOAD 1-KLIK (unduhan model Whisper lokal yang sesungguhnya)
+async function setupOfflineDownload() {
+  const btn = document.getElementById("btnDownloadOfflineModel");
+  const progressBox = document.getElementById("offlineProgressBar");
+  const fill = document.getElementById("offlineProgressFill");
+  const msg = document.getElementById("offlineStatusMsg");
+  const badge = document.getElementById("badgeOfflineStatus");
+
+  const fmtMB = (b) => (b ? (b / (1024 * 1024)).toFixed(1) + " MB" : "...");
+
+  const markInstalled = () => {
+    if (badge) {
+      badge.textContent = "Terpasang";
+      badge.style.background = "rgba(16, 185, 129, 0.2)";
+      badge.style.color = "#34d399";
+    }
+    if (msg) {
+      msg.textContent = "✓ Model offline siap. Transkripsi dapat berjalan tanpa internet.";
+      msg.className = "key-hint-status ok";
+    }
+    if (btn) {
+      btn.textContent = "✓ Model Siap Digunakan";
+      btn.disabled = false;
+    }
+  };
+
+  // Cek apakah model sudah terpasang saat aplikasi dibuka.
+  try {
+    if (await invoke("offline_model_installed")) markInstalled();
+  } catch (err) {
+    console.error("Gagal cek model offline:", err);
+  }
+
+  // Progres unduhan asli dari backend Rust.
+  listen("offline_progress", (event) => {
+    const { pct = 0, downloaded = 0, total = 0 } = event.payload || {};
+    if (progressBox) progressBox.classList.remove("hidden");
+    if (fill) fill.style.width = pct + "%";
+    if (msg) {
+      msg.textContent = `Mengunduh model lokal... ${fmtMB(downloaded)} / ${fmtMB(total)} (${pct}%)`;
+      msg.className = "key-hint-status";
+    }
+  });
+
+  btn?.addEventListener("click", async () => {
+    btn.disabled = true;
+    if (progressBox) progressBox.classList.remove("hidden");
+    if (fill) fill.style.width = "0%";
+    if (msg) {
+      msg.textContent = "Mengunduh model AI lokal (~75 MB)...";
+      msg.className = "key-hint-status";
+    }
+    try {
+      await invoke("download_offline_model");
+      if (fill) fill.style.width = "100%";
+      markInstalled();
+    } catch (err) {
+      console.error("Unduhan model offline gagal:", err);
+      if (msg) {
+        msg.textContent = "Gagal mengunduh model: " + err;
+        msg.className = "key-hint-status err";
+      }
+      btn.disabled = false;
+    }
+  });
+}
+
+// =============================================================================
+// STREAM TRANSLATION & TAURI IPC
+// =============================================================================
+async function startTranslation() {
+  if (isRunning) return;
+
+  statusIndicator.textContent = "Memulai...";
+  statusIndicator.className = "status-indicator on";
+
+  try {
+    await invoke("start_translate", {
+      source: currentSource,
+      provider: currentProvider,
+    });
+
+    isRunning = true;
+    btnStart.disabled = true;
+    btnStop.disabled = false;
+    btnMiniToggleStart.textContent = "⏸";
+    statusIndicator.textContent = currentSource === "mic" ? "Mendengarkan Mic..." : "Mendengarkan Speaker...";
+
+    // Hapus placeholder jika ada
+    if (emptyStatePlaceholder) emptyStatePlaceholder.style.display = "none";
+  } catch (err) {
+    console.error("Gagal start_translate:", err);
+    statusIndicator.textContent = "Error";
+    statusIndicator.className = "status-indicator off";
+    alert("Gagal memulai terjemahan: " + err + "\nPastikan API Key sudah disimpan di menu Pengaturan Provider.");
+  }
+}
+
+async function stopTranslation() {
+  if (!isRunning) return;
+
+  try {
+    await invoke("stop_translate");
+  } catch (err) {
+    console.error("Gagal stop_translate:", err);
+  }
+
+  isRunning = false;
+  btnStart.disabled = false;
+  btnStop.disabled = true;
+  btnMiniToggleStart.textContent = "▶";
+  statusIndicator.textContent = "Siap";
+  statusIndicator.className = "status-indicator off";
+
+  // Finalisasi bubble aktif
+  if (currentBubbleEl) {
+    currentBubbleEl.classList.remove("active-bubble");
+    currentBubbleEl = null;
+  }
+}
+
+// FEED PERCAKAPAN: FORMAT EN KECIL DI ATAS + ID TEBAL DI BAWAH
+function setupTauriStreams() {
+  // 1. Event Transkripsi Asli (Bahasa Inggris)
+  listen("transcript", (event) => {
+    let textEn = "";
+    if (typeof event.payload === "string") {
+      textEn = event.payload.trim();
+    } else if (event.payload && typeof event.payload === "object") {
+      textEn = (event.payload.en || "").trim();
+    }
+    if (!textEn) return;
+
+    // Tampilkan di Mode Mini Subtitle Bening
+    miniSubEn.textContent = textEn;
+
+    // Buat Bubble Baru di Feed Percakapan
+    createOrUpdateFeedBubble(textEn, "");
+  });
+
+  // 2. Event Terjemahan Instan (Bahasa Indonesia)
+  listen("translation", (event) => {
+    let textId = "";
+    let textEn = "";
+    if (typeof event.payload === "string") {
+      textId = event.payload.trim();
+    } else if (event.payload && typeof event.payload === "object") {
+      textId = (event.payload.id || "").trim();
+      textEn = (event.payload.en || "").trim();
+    }
+    if (!textId) return;
+
+    // Tampilkan di Mode Mini Subtitle Bening
+    miniSubId.textContent = textId;
+
+    // Update Bubble Aktif dengan Terjemahan Tebal
+    if (currentBubbleEl) {
+      const idEl = currentBubbleEl.querySelector(".speech-id-bold");
+      if (idEl) idEl.textContent = textId;
+      currentBubbleEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      // Simpan ke riwayat pertemuan
+      const enEl = currentBubbleEl.querySelector(".speech-en-text");
+      const savedEn = (enEl ? enEl.textContent : "") || textEn;
+      meetingHistory.push({
+        en: savedEn,
+        id: textId,
+        time: new Date().toLocaleTimeString(),
+      });
+    }
+  });
+
+  // 3. Event Kesalahan STT / API
+  const errorHandler = (event) => {
+    let errMsg = "";
+    if (typeof event.payload === "string") {
+      errMsg = event.payload;
+    } else if (event.payload && typeof event.payload === "object") {
+      errMsg = event.payload.message || JSON.stringify(event.payload);
+    } else {
+      errMsg = "Kesalahan koneksi / API Key";
+    }
+
+    miniSubId.textContent = `[Peringatan: ${errMsg}]`;
+    statusIndicator.textContent = "Koneksi Bermasalah";
+    statusIndicator.className = "status-indicator off";
+
+    // Tampilkan notifikasi error di feed jika ada kegagalan API key
+    if (errMsg.toLowerCase().includes("invalid api key") || errMsg.toLowerCase().includes("401") || errMsg.toLowerCase().includes("403")) {
+      createOrUpdateFeedBubble(
+        "Audio terdeteksi, tetapi API Key ditolak oleh server.",
+        "⚠️ Silakan masukkan API Key yang valid melalui menu ⚙️ Pengaturan Provider."
+      );
+    }
+  };
+
+  listen("stt_error", errorHandler);
+  listen("error", errorHandler);
+}
+
+function createOrUpdateFeedBubble(textEn, textId) {
+  if (emptyStatePlaceholder) emptyStatePlaceholder.style.display = "none";
+
+  // Tandai bubble sebelumnya sebagai selesai
+  if (currentBubbleEl) {
+    currentBubbleEl.classList.remove("active-bubble");
+  }
+
+  const bubble = document.createElement("div");
+  bubble.className = "speech-bubble active-bubble";
+
+  bubble.innerHTML = `
+    <div class="speech-en-small">
+      <span class="tag-en">EN</span>
+      <span class="speech-en-text">${escapeHtml(textEn)}</span>
+    </div>
+    <div class="speech-id-bold">${escapeHtml(textId || "Menerjemahkan ke Bahasa Indonesia...")}</div>
+  `;
+
+  streamFeed.appendChild(bubble);
+  bubble.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  currentBubbleEl = bubble;
+}
+
+function clearTranscriptFeed() {
+  streamFeed.innerHTML = `
+    <div class="empty-state" id="emptyStatePlaceholder">
+      <div class="empty-icon">🎧</div>
+      <h3>Siap Menerjemahkan Percakapan Live</h3>
+      <p>Pilih sumber suara (Speaker atau Mic), lalu klik tombol <strong>Mulai Terjemah</strong>.<br/>Teks bahasa Inggris dan terjemahan bahasa Indonesia akan mengalir otomatis di bawah ini.</p>
+    </div>
+  `;
+  miniSubEn.textContent = "Waiting for speech...";
+  miniSubId.textContent = "Menunggu pembicara bahasa Inggris...";
+  meetingHistory = [];
+  currentBubbleEl = null;
+}
+
+// =============================================================================
+// MODE MINI (SUBTITLE BENING TRANSPARAN)
+// =============================================================================
+async function toggleMiniMode(mini) {
+  isMiniMode = mini;
+  if (mini) {
+    fullView.classList.add("hidden");
+    miniView.classList.remove("hidden");
+    document.body.style.background = "transparent";
+  } else {
+    miniView.classList.add("hidden");
+    fullView.classList.remove("hidden");
+  }
+
+  try {
+    await invoke("set_mini_mode", { mini });
+  } catch (err) {
+    console.error("Gagal toggle mini mode:", err);
+  }
+}
+
+// =============================================================================
+// SISTEM LISENSI & TRIAL 7 HARI (ED25519 & HWID)
+// =============================================================================
+async function loadLicenseStatus() {
+  try {
+    const status = await invoke("get_license_status");
+    if (!status) return;
+
+    // HWID (ID Perangkat) — nama field mengikuti struct Rust `machine`.
+    if (status.machine && licMachineHwid) {
+      licMachineHwid.textContent = status.machine;
+    }
+
+    if (status.licensed) {
+      // Lisensi Permanen Aktif
+      trialBadge.textContent = "⭐ Lisensi Pro Aktif";
+      trialBadge.className = "license-badge pro";
+      licStatusTitle.textContent = "Lisensi Komersial Aktif (Pro)";
+      licStatusSubtitle.textContent = "Aplikasi terdaftar permanen seumur hidup untuk perangkat ini.";
+      licDaysNumber.textContent = "∞";
+      licActivationFeedback.textContent = "✓ Lisensi aktif dan valid untuk perangkat ini.";
+      licActivationFeedback.className = "key-hint-status ok";
+    } else {
+      // Mode Trial
+      const days = status.trial_days_left !== undefined ? status.trial_days_left : 7;
+      licDaysNumber.textContent = days;
+      if (days <= 0) {
+        trialBadge.textContent = "⚠️ Trial Habis";
+        trialBadge.className = "license-badge expired";
+        licStatusTitle.textContent = "Masa Percobaan Trial Telah Berakhir";
+        licStatusSubtitle.textContent = "Silakan hubungi pengembang (Zaki Zain) untuk mendapatkan kode lisensi permanen.";
+      } else {
+        trialBadge.textContent = `⏳ Trial ${days} Hari`;
+        trialBadge.className = "license-badge";
+        licStatusTitle.textContent = `Masa Percobaan Trial Aktif (${days} Hari Tersisa)`;
+      }
+    }
+  } catch (err) {
+    console.error("Gagal membaca status lisensi:", err);
+  }
+}
+
+async function copyHwidToClipboard() {
+  const hwid = licMachineHwid.textContent;
+  try {
+    await navigator.clipboard.writeText(hwid);
+    btnCopyHwid.textContent = "✓ Disalin!";
+    setTimeout(() => { btnCopyHwid.textContent = "📋 Salin ID"; }, 2000);
+  } catch {
+    alert("Hardware ID: " + hwid);
+  }
+}
+
+async function activateLicenseKey() {
+  const code = (inputLicenseCode.value || "").trim();
+  if (!code) {
+    licActivationFeedback.textContent = "Silakan masukkan kode lisensi.";
+    licActivationFeedback.className = "key-hint-status warn";
+    return;
+  }
+
+  licActivationFeedback.textContent = "Memverifikasi kriptografi Ed25519...";
+  licActivationFeedback.className = "key-hint-status";
+
+  try {
+    const status = await invoke("activate_license", { key: code });
+    if (status && status.licensed) {
+      licActivationFeedback.textContent = "✓ Berhasil! Lisensi komersial Pro aktif permanen.";
+      licActivationFeedback.className = "key-hint-status ok";
+      inputLicenseCode.value = "";
+      await loadLicenseStatus();
+    } else {
+      licActivationFeedback.textContent = "Kode lisensi tidak valid untuk Hardware ID perangkat ini.";
+      licActivationFeedback.className = "key-hint-status err";
+    }
+  } catch (err) {
+    licActivationFeedback.textContent = "Gagal aktivasi: " + err;
+    licActivationFeedback.className = "key-hint-status err";
+  }
+}
+
+// =============================================================================
+// MODAL NOTULENSI RAPAT (.DOCX & .TXT)
+// =============================================================================
+async function openMeetingSummaryModal() {
+  showModal(summaryModal);
+
+  if (meetingHistory.length === 0) {
+    summaryText.value = "Belum ada riwayat percakapan yang tercatat.\nMulai sesi terjemah terlebih dahulu untuk menghasilkan percakapan rapat.";
+    return;
+  }
+
   summaryLoading.classList.remove("hidden");
   summaryText.value = "";
 
+  // Pisahkan transkrip bahasa Inggris dan terjemahan Indonesia.
+  const enTranscript = meetingHistory.map(m => m.en).filter(Boolean).join("\n");
+  const idTranscript = meetingHistory.map(m => m.id).filter(Boolean).join("\n");
+
   try {
     const summary = await invoke("generate_meeting_summary", {
-      enTranscript: fullTranscriptEn,
-      idTranscript: fullTranscriptId,
+      enTranscript: enTranscript,
+      idTranscript: idTranscript,
     });
-    summaryText.value = summary;
-  } catch (e) {
-    summaryText.value = "Gagal membuat ringkasan: " + e;
-  } finally {
     summaryLoading.classList.add("hidden");
+    summaryText.value = (summary && summary.trim()) ? summary : buildLocalSummary();
+  } catch (err) {
+    summaryLoading.classList.add("hidden");
+    console.error("Gagal generate ringkasan AI:", err);
+    // Fallback: ringkasan lokal terstruktur (tanpa internet).
+    summaryText.value = buildLocalSummary();
   }
-});
+}
 
-btnCloseModal.addEventListener("click", () => {
-  summaryModal.classList.add("hidden");
-});
+// Membangun Notulensi Rapat terstruktur secara lokal (tanpa AI/kuota)
+function buildLocalSummary() {
+  const tanggal = new Date().toLocaleDateString("id-ID", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+  });
+  const poinId = meetingHistory
+    .filter(m => m.id)
+    .map(m => `- [${m.time}] ${m.id}`);
+  const transkrip = meetingHistory
+    .map(m => `- [${m.time}] (EN) ${m.en}\n  (ID) ${m.id}`);
 
-btnDownloadTxt.addEventListener("click", async () => {
+  return [
+    "# NOTULENSI RAPAT / RINGKASAN DISKUSI",
+    `Tanggal: ${tanggal}`,
+    "",
+    "## Ringkasan Eksekutif",
+    `Rapat/dikusi ini mencatat ${meetingHistory.length} segmen percakapan. ` +
+      "Ringkasan terstruktur di bawah ini dihasilkan secara otomatis dari transkrip terjemahan live.",
+    "",
+    "## Poin-Poin Utama Pembahasan",
+    ...(poinId.length ? poinId : ["- (Tidak ada poin percakapan yang tercatat)"]),
+    "",
+    "## Transkrip Percakapan (EN / ID)",
+    ...(transkrip.length ? transkrip : ["- (Kosong)"]),
+    "",
+    "## Catatan",
+    "- Ringkasan ini dibuat secara lokal tanpa layanan AI. Untuk ringkasan naratif yang lebih lengkap, aktifkan koneksi internet dan API Key provider ringkasan.",
+  ].join("\n");
+}
+
+async function exportSummaryFile(format) {
   const content = summaryText.value.trim();
-  if (!content) return alert("Konten ringkasan masih kosong.");
-  try {
-    const path = await invoke("save_summary_file", { content, format: "txt" });
-    if (path) {
-      alert("File TXT berhasil disimpan di:\n" + path);
-    }
-  } catch (e) {
-    alert("Gagal menyimpan TXT: " + e);
+  if (!content) {
+    alert("Tidak ada teks ringkasan untuk diekspor.");
+    return;
   }
-});
 
-btnDownloadDocx.addEventListener("click", async () => {
-  const content = summaryText.value.trim();
-  if (!content) return alert("Konten ringkasan masih kosong.");
   try {
-    const path = await invoke("save_summary_file", { content, format: "docx" });
-    if (path) {
-      alert("Dokumen Word (.docx) berhasil disimpan di:\n" + path);
-    }
-  } catch (e) {
-    alert("Gagal menyimpan dokumen Word: " + e);
+    const savedPath = await invoke("save_summary_file", {
+      format: format,
+      content: content,
+    });
+    alert(`✓ Notulensi rapat berhasil disimpan di:\n${savedPath}`);
+  } catch (err) {
+    console.error("Gagal simpan file notulensi:", err);
+    alert("Gagal menyimpan file notulensi: " + err);
   }
-});
+}
 
-// Event Listeners dari Rust Backend
-window.addEventListener("DOMContentLoaded", async () => {
-  await listen("transcript", (ev) => {
-    const p = ev.payload || {};
-    if (p.en) {
-      append(outEn, p.en);
-      fullTranscriptEn += (fullTranscriptEn ? "\n" : "") + p.en;
-    }
-  });
-
-  await listen("translation", (ev) => {
-    const p = ev.payload || {};
-    if (p.id) {
-      append(outId, p.id);
-      miniText.textContent = p.id;
-      fullTranscriptId += (fullTranscriptId ? "\n" : "") + p.id;
-    }
-  });
-
-  await listen("error", (ev) => {
-    const err = String(ev.payload || "");
-    statusEl.textContent = "Gangguan: " + (err.length > 25 ? err.slice(0, 25) + "..." : err);
-    statusEl.className = "status off";
-    console.error("TerjemahLive error:", ev.payload);
-  });
-
-  // Muat status dan settings awal
-  await refreshKeyStatus();
-  await refreshLicense();
-
+// =============================================================================
+// PENGATURAN UMUM
+// =============================================================================
+async function loadAppSettings() {
   try {
-    const s = await invoke("get_settings", {});
-    if (s.source) sourceEl.value = s.source;
-    if (s.stt_provider) sttProviderEl.value = s.stt_provider;
-    if (s.custom_base_url) customBaseUrl.value = s.custom_base_url;
-    if (s.custom_stt_model) customSttModel.value = s.custom_stt_model;
-    updateProviderSections();
-  } catch (_) {}
-
-  try {
-    setRunning(await invoke("is_running", {}));
-  } catch (_) {
-    setRunning(false);
+    const settings = await invoke("get_settings");
+    if (settings) {
+      if (settings.source) {
+        currentSource = settings.source;
+        if (currentSource === "mic") {
+          btnSourceMic.classList.add("active");
+          btnSourceSpeaker.classList.remove("active");
+        } else {
+          btnSourceSpeaker.classList.add("active");
+          btnSourceMic.classList.remove("active");
+        }
+      }
+      if (settings.stt_provider) {
+        selectProvider(settings.stt_provider);
+      }
+      if (settings.always_on_top !== undefined) {
+        onTopCheck.checked = settings.always_on_top;
+      }
+    }
+  } catch (err) {
+    console.error("Gagal memuat pengaturan:", err);
   }
-});
+}
+
+// Helper Modal
+function showModal(el) {
+  if (el) el.classList.remove("hidden");
+}
+
+function hideModal(el) {
+  if (el) el.classList.add("hidden");
+}
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// Jalankan inisialisasi saat DOM siap
+window.addEventListener("DOMContentLoaded", initApp);

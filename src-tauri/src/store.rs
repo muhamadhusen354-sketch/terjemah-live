@@ -24,6 +24,8 @@ pub struct Settings {
     pub summary_provider: String,
     /// Custom LLM Model untuk ringkasan
     pub custom_llm_model: String,
+    /// Jendela selalu di depan
+    pub always_on_top: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             custom_stt_model: "whisper-1".into(),
             summary_provider: "groq".into(),
             custom_llm_model: "gpt-4o-mini".into(),
+            always_on_top: false,
         }
     }
 }
@@ -70,6 +73,39 @@ pub fn load_settings(app: &AppHandle) -> Settings {
 pub fn save_settings(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let j = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
     fs::write(dir(app, "").join("settings.json"), j).map_err(|e| e.to_string())
+}
+
+pub fn update_settings(app: &AppHandle, patch: serde_json::Value) -> Result<Settings, String> {
+    let mut current = load_settings(app);
+    if let Some(obj) = patch.as_object() {
+        if let Some(s) = obj.get("source").and_then(|v| v.as_str()) {
+            if !s.is_empty() {
+                current.source = s.to_string();
+            }
+        }
+        if let Some(p) = obj.get("stt_provider").or_else(|| obj.get("provider")).and_then(|v| v.as_str()) {
+            if !p.is_empty() {
+                current.stt_provider = p.to_string();
+            }
+        }
+        if let Some(u) = obj.get("custom_base_url").and_then(|v| v.as_str()) {
+            current.custom_base_url = u.to_string();
+        }
+        if let Some(m) = obj.get("custom_stt_model").and_then(|v| v.as_str()) {
+            current.custom_stt_model = m.to_string();
+        }
+        if let Some(sp) = obj.get("summary_provider").and_then(|v| v.as_str()) {
+            current.summary_provider = sp.to_string();
+        }
+        if let Some(lm) = obj.get("custom_llm_model").and_then(|v| v.as_str()) {
+            current.custom_llm_model = lm.to_string();
+        }
+        if let Some(v) = obj.get("always_on_top").and_then(|v| v.as_bool()) {
+            current.always_on_top = v;
+        }
+    }
+    save_settings(app, &current)?;
+    Ok(current)
 }
 
 // ---- API Key: Windows Credential Manager ----

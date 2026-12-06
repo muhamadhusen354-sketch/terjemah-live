@@ -1,6 +1,6 @@
-//! Transkripsi audio live (Groq/OpenAI/Custom) -> Terjemahan Instan Indonesia (Google NMT).
+//! Transkripsi audio live Multi-Provider (Groq, Deepgram, Gemini, OpenAI, Custom) -> Terjemahan Instan Indonesia (Google NMT).
 use crate::{audio, llm};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -10,18 +10,26 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
-/// Interval pemeriksaan buffer (ms).
-const TICK_MS: u64 = 150;
-/// Lama hening (ms) yang menandai jeda bicara (responsif).
-const SIL_MS: u32 = 350;
+/// Interval pemeriksaan buffer (ms) — lebih kecil = potongan lebih cepat dikirim.
+const TICK_MS: u64 = 120;
+/// Lama hening (ms) yang menandai jeda bicara (responsif/mengurangi jeda).
+const SIL_MS: u32 = 280;
 /// Simpan sedikit audio sebelum bicara agar kata pertama tidak terpotong (≈200 ms).
 const PREROLL: usize = (audio::RATE as usize) * 2 / 10;
-/// Batas maksimal panjang potongan suara (3 detik) agar tidak menunggu kalimat terlalu panjang.
-const MAX_SEG: usize = (audio::RATE as usize) * 3;
-/// Batas minimal potongan suara (0.8 detik) agar desah nafas/klik mikrofon tidak dikirim.
-const MIN_SEG: usize = (audio::RATE as usize) * 8 / 10;
-/// Ambang energi (RMS) di bawah ini dianggap hening.
-const SILENCE_RMS: f64 = 20.0;
+/// Batas maksimal panjang potongan suara (2.5 detik) agar tidak menunggu kalimat terlalu panjang.
+const MAX_SEG: usize = (audio::RATE as usize) * 5 / 2;
+/// Batas minimal potongan suara (0.7 detik) agar desah nafas/klik mikrofon tidak dikirim.
+const MIN_SEG: usize = (audio::RATE as usize) * 7 / 10;
+/// Ambang energi (RMS) di bawah ini dianggap hening (dinaikkan untuk mencegah halusinasi).
+const SILENCE_RMS: f64 = 40.0;
+
+/// Frasa khas yang sering dikarang model Whisper saat hening/derau (bukan ucapan nyata).
+const HALLUCINATIONS: &[&str] = &[
+    "thank you", "thank you very much", "thanks for watching", "thank you for watching",
+    "please subscribe", "subscribe", "like and subscribe", "please like and subscribe",
+    "subtitles by", "subtitle by amara", "amara org", "amara", "www", "http", "https",
+    "the end", "music", "applause", "laughter", "you", "bye", "bye bye",
+];
 
 /// Deteksi keheningan sederhana dari energi sinyal.
 pub fn is_silent(s: &[i16]) -> bool {
@@ -32,8 +40,119 @@ pub fn is_silent(s: &[i16]) -> bool {
     e.sqrt() < SILENCE_RMS
 }
 
-/// Kirim satu potongan audio ke API transkripsi (Groq/OpenAI/Custom kompatibel OpenAI), bahasa Inggris.
-pub async fn transcribe(
+/// Deteksi teks hasil transkripsi yang merupakan halusinasi (bukan ucapan sebenarnya).
+fn is_hallucination(text: &str) -> bool {
+    let norm: String = text
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let t = norm.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= 2 {
+        return true;
+    }
+    HALLUCINATIONS.iter().any(|h| t == *h)
+}
+
+/// Transkripsi via Deepgram API (Nova-2 model, hemat ~Rp 65/menit).
+pub async fn transcribe_deepgram(key: &str, samples: &[i16]) -> Result<String, String> {
+    let bytes = audio::wav_bytes(samples)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let url = "https://api.deepgram.com/v1/listen?model=nova-2&language=en&smart_format=true";
+    let res = client
+        .post(url)
+        .header("Authorization", format!("Token {}", key.trim()))
+        .header("Content-Type", "audio/wav")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| format!("Koneksi Deepgram gagal: {e}"))?;
+
+    if !res.status().is_success() {
+        let err_txt = res.text().await.unwrap_or_default();
+        return Err(format!("Deepgram Error: {err_txt}"));
+    }
+
+    let val: Value = res
+        .json()
+        .await
+        .map_err(|e| format!("Format JSON Deepgram tidak valid: {e}"))?;
+
+    let transcript = val["results"]["channels"][0]["alternatives"][0]["transcript"]
+        .as_str()
+        .unwrap_or_default();
+
+    Ok(transcript.to_string())
+}
+
+/// Transkripsi via Google Gemini 2.0 Flash (Multimodal Audio).
+pub async fn transcribe_gemini(key: &str, samples: &[i16]) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = audio::wav_bytes(samples)?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={}",
+        key.trim()
+    );
+
+    let body = json!({
+        "contents": [{
+            "parts": [
+                {
+                    "text": "Transcribe the English speech in this audio exactly. Output ONLY the raw transcript in English. No explanations, no notes."
+                },
+                {
+                    "inline_data": {
+                        "mime_type": "audio/wav",
+                        "data": b64
+                    }
+                }
+            ]
+        }],
+        "generationConfig": {
+            "temperature": 0.0,
+            "maxOutputTokens": 300
+        }
+    });
+
+    let res = client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Koneksi Gemini gagal: {e}"))?;
+
+    if !res.status().is_success() {
+        let err_txt = res.text().await.unwrap_or_default();
+        return Err(format!("Gemini Error: {err_txt}"));
+    }
+
+    let val: Value = res
+        .json()
+        .await
+        .map_err(|e| format!("Format JSON Gemini tidak valid: {e}"))?;
+
+    let text = val["candidates"][0]["content"]["parts"][0]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .trim();
+
+    Ok(text.to_string())
+}
+
+/// Kirim potongan audio ke API transkripsi standar kompatibel OpenAI (Groq / OpenAI / Custom).
+pub async fn transcribe_openai_compatible(
     base: &str,
     key: &str,
     model: &str,
@@ -41,11 +160,12 @@ pub async fn transcribe(
 ) -> Result<String, String> {
     let bytes = audio::wav_bytes(samples)?;
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(45))
         .build()
         .map_err(|e| e.to_string())?;
     let url = format!("{}/audio/transcriptions", base.trim_end_matches('/'));
     let mut last_err = String::new();
+
     for attempt in 0..3u64 {
         let part = reqwest::multipart::Part::bytes(bytes.clone())
             .file_name("audio.wav")
@@ -57,6 +177,7 @@ pub async fn transcribe(
             .text("language", "en")
             .text("response_format", "text")
             .text("temperature", "0");
+
         let req = if key.trim().is_empty() {
             client.post(&url).multipart(form)
         } else {
@@ -64,7 +185,9 @@ pub async fn transcribe(
         };
 
         match req.send().await {
-            Ok(r) if r.status().is_success() => return Ok(r.text().await.map_err(|e| e.to_string())?),
+            Ok(r) if r.status().is_success() => {
+                return Ok(r.text().await.map_err(|e| e.to_string())?)
+            }
             Ok(r) => {
                 let st = r.status();
                 last_err = format!(
@@ -77,34 +200,62 @@ pub async fn transcribe(
             }
             Err(e) => last_err = e.to_string(),
         }
-        tokio::time::sleep(Duration::from_millis(1500 * (attempt + 1))).await;
+        tokio::time::sleep(Duration::from_millis(1200 * (attempt + 1))).await;
     }
     Err(format!("Gagal setelah 3 percobaan: {last_err}"))
 }
 
-/// Transkripsi satu kalimat, tampilkan teks Inggris, lalu terjemahkan ke Indonesia secara instan (Google NMT).
+/// Dispatcher Multi-Provider
+pub async fn transcribe(
+    provider: &str,
+    base: &str,
+    key: &str,
+    model: &str,
+    samples: &[i16],
+) -> Result<String, String> {
+    match provider {
+        "deepgram" => transcribe_deepgram(key, samples).await,
+        "gemini" => transcribe_gemini(key, samples).await,
+        _ => transcribe_openai_compatible(base, key, model, samples).await,
+    }
+}
+
+/// Transkripsi satu kalimat, kirim event teks Inggris, lalu jalankan terjemahan cepat ke Bahasa Indonesia.
 async fn process_segment(
     app: &AppHandle,
+    provider: &str,
     base: &str,
     key: &str,
     stt_model: &str,
+    offline_ctx: Option<&crate::offline::Ctx>,
     seg: &[i16],
 ) {
-    let text = match transcribe(base, key, stt_model, seg).await {
+    let result = if provider == "offline" {
+        match offline_ctx {
+            Some(ctx) => crate::offline::transcribe(ctx, seg),
+            None => Err("Model offline belum siap digunakan.".to_string()),
+        }
+    } else {
+        transcribe(provider, base, key, stt_model, seg).await
+    };
+    let text = match result {
         Ok(t) => t,
         Err(e) => {
-            let _ = app.emit("error", e);
+            let _ = app.emit("stt_error", &e);
+            let _ = app.emit("error", &e);
             return;
         }
     };
     let text = text.trim();
-    if text.is_empty() {
+    // Abaikan hasil kosong atau frasa halusinasi (teks "hantu" saat hening/derau).
+    if text.is_empty() || is_hallucination(text) {
         return;
     }
-    // Pancarkan teks Inggris seketika
-    let _ = app.emit("transcript", json!({ "en": text }));
 
-    // Terjemahkan dengan Google Translate NMT instan (sub-100ms) tanpa kuota LLM
+    // Pancarkan teks Inggris seketika (string murni agar kompatibel langsung dengan frontend)
+    let _ = app.emit("transcript", text);
+
+    // Terjemahkan dengan Google Translate NMT instan (sub-100ms) tanpa kuota
     let app_clone = app.clone();
     let text_s = text.to_string();
 
@@ -113,26 +264,41 @@ async fn process_segment(
             Ok(id) => {
                 let id = id.trim();
                 if !id.is_empty() {
-                    let _ = app_clone.emit("translation", json!({ "id": id }));
+                    let _ = app_clone.emit("translation", id);
                 }
             }
             Err(e) => {
-                let _ = app_clone.emit("error", e);
+                let _ = app_clone.emit("error", &e);
+                let _ = app_clone.emit("stt_error", &e);
             }
         }
     });
 }
 
-/// Pekerja latar: mengumpulkan audio dari buffer, memotongnya per kalimat (VAD sederhana),
-/// lalu menerjemahkan tiap kalimat dan memancarkan hasilnya ke tampilan.
+/// Loop pekerja latar audio
 pub async fn live_loop(
     app: AppHandle,
+    provider: String,
     base: String,
     key: String,
     stt_model: String,
     buf: Arc<Mutex<Vec<i16>>>,
     stop: Arc<AtomicBool>,
+    offline_model: Option<std::path::PathBuf>,
 ) {
+    // Muat model Whisper lokal sekali saja (mode 100% offline).
+    let offline_ctx = match offline_model.as_ref() {
+        Some(p) => match crate::offline::load(p) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                let _ = app.emit("stt_error", &e);
+                let _ = app.emit("error", &e);
+                return;
+            }
+        },
+        None => None,
+    };
+
     let mut pending: Vec<i16> = Vec::new();
     let mut preroll: Vec<i16> = Vec::new();
     let mut silence_ms: u32 = 0;
@@ -173,13 +339,13 @@ pub async fn live_loop(
             silence_ms = 0;
             preroll.clear();
             if seg.len() >= MIN_SEG && !is_silent(&seg) {
-                process_segment(&app, &base, &key, &stt_model, &seg).await;
+                process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &seg).await;
             }
         }
     }
 
     // Sisa terakhir saat dihentikan.
     if !pending.is_empty() && pending.len() >= MIN_SEG && !is_silent(&pending) {
-        process_segment(&app, &base, &key, &stt_model, &pending).await;
+        process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &pending).await;
     }
 }

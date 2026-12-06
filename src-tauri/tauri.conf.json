@@ -1,16 +1,25 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Terjemah Live",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "id.terjemahlive.app",
   "build": { "frontendDist": "../src" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "label": "main", "title": "Terjemah Live", "width": 920, "height": 660, "minWidth": 720, "minHeight": 480 }
+      {
+        "label": "main",
+        "title": "Terjemah Live Pro",
+        "width": 960,
+        "height": 700,
+        "minWidth": 760,
+        "minHeight": 500,
+        "transparent": true,
+        "decorations": true
+      }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src ipc: http://ipc.localhost https:;"
     }
   },
   "bundle": {

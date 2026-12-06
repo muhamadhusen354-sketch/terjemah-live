@@ -25,6 +25,7 @@ jobs:
         run: |
           rustc -V
           cargo -V
+          cmake --version
 
       - name: Pasang tauri-cli v2
         run: cargo install tauri-cli --version "^2"

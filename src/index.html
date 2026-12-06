@@ -3,187 +3,345 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Terjemah Live</title>
+  <title>Terjemah Live Pro</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- TAMPILAN PENUH NORMAL -->
+  <!-- TAMPILAN JENDELA UTAMA APLIKASI -->
   <div id="fullView" class="view-container">
-    <header class="topbar">
-      <div class="brand">
-        <span class="dot"></span>
-        <h1>Terjemah Live</h1>
-        <span class="sub">Inggris &rarr; Indonesia</span>
+    <!-- Titlebar Kustom Modern -->
+    <header class="app-titlebar" data-tauri-drag-region>
+      <div class="app-logo">
+        <div class="icon-box">TL</div>
+        <span>Terjemah Live Pro</span>
+        <span class="sub-logo">Inggris &rarr; Indonesia</span>
       </div>
-      <div class="right">
-        <span id="trialBadge" class="badge">Trial 7 Hari</span>
-        <button id="btnMini" class="btn ghost icon-btn" title="Mode Subtitle Mini / Mengambang">&#x25A2; Subtitle Saja</button>
-        <label class="chk"><input type="checkbox" id="onTop" /> Selalu di atas</label>
-        <button id="btnSettings" class="btn ghost">Pengaturan</button>
-        <div id="status" class="status off">Siap</div>
+      <div class="titlebar-right">
+        <span id="trialBadge" class="license-badge" title="Klik untuk informasi lisensi atau aktivasi">⏳ Trial 7 Hari</span>
+        <button id="btnMini" class="btn-topbar" title="Ubah ke Mode Subtitle Bening Transparan">🗖 Subtitle Transparan</button>
+        <label class="topbar-chk" title="Jaga jendela selalu di depan aplikasi lain">
+          <input type="checkbox" id="onTop" /> Di Depan
+        </label>
+        <button id="btnSettings" class="btn-topbar">⚙️ Pengaturan Provider</button>
+        <div id="status" class="status-indicator off">Siap</div>
       </div>
     </header>
 
-    <!-- PANEL PENGATURAN & LISENSI -->
-    <section id="settings" class="settings hidden">
-      <div class="settings-tabs">
-        <button id="tabBtnApiKey" class="tab-btn active">Kunci API & Provider</button>
-        <button id="tabBtnLicense" class="tab-btn">Lisensi & Perangkat</button>
+    <!-- Toolbar Pengoperasian & Sumber Suara -->
+    <section class="app-toolbar">
+      <div class="toolbar-left">
+        <button id="btnStart" class="btn-action btn-primary">▶ Mulai Terjemah</button>
+        <button id="btnStop" class="btn-action btn-danger" disabled>⏹ Stop</button>
+
+        <!-- Sakelar Sumber Audio: Speaker (Zoom/GMeet) vs Mic (Offline) -->
+        <div class="audio-source-switch">
+          <button class="source-btn active" id="btnSourceSpeaker" title="Tangkap suara pembicara dari Zoom, GMeet, YouTube, atau panggilan laptop">
+            🔊 Speaker (Zoom / GMeet)
+          </button>
+          <button class="source-btn" id="btnSourceMic" title="Tangkap suara pembicara langsung di ruangan menggunakan mikrofon laptop">
+            🎙️ Mic (Meeting Offline / Ruangan)
+          </button>
+        </div>
       </div>
 
-      <!-- TAB 1: API KEYS -->
-      <div id="tabContentApiKey" class="tab-content">
-        <div class="guide-box">
-          <div class="guide-title">
-            <strong>Cara Mendapatkan API Key Groq Gratis (100% Cepat & Mudah):</strong>
-          </div>
-          <ol class="guide-steps">
-            <li>Buka halaman resmi Groq Console dengan klik tombol di bawah.</li>
-            <li>Login menggunakan akun Google Anda (Gratis).</li>
-            <li>Klik tombol <strong>"Create API Key"</strong> &rarr; Beri nama bebas &rarr; Salin kodenya (diawali <code>gsk_...</code>).</li>
-            <li>Tempel kode tersebut di kolom bawah ini dan klik <strong>Simpan</strong>.</li>
-          </ol>
-          <button id="btnOpenGroq" class="btn outline-btn">&#x1F517; Buka Halaman Groq API Keys (console.groq.com/keys)</button>
+      <div class="toolbar-right">
+        <div id="activeProviderBadge" class="provider-status-badge" title="Klik untuk mengganti penyedia audio AI">
+          ⚡ STT: Groq Whisper (Gratis)
         </div>
-
-        <div class="field-group">
-          <label for="sttProvider">Penyedia Audio Transkripsi (Speech-to-Text):</label>
-          <select id="sttProvider" class="select-field">
-            <option value="groq">Groq Whisper (Sangat Cepat & Gratis - Rekomendasi)</option>
-            <option value="openai">OpenAI Whisper (Cadangan)</option>
-            <option value="custom">Custom Endpoint (Kompatibel OpenAI / Trae Custom)</option>
-          </select>
-        </div>
-
-        <!-- Kolom API Key Groq -->
-        <div id="secGroqKey" class="key-section">
-          <label>API Key Groq:</label>
-          <div class="row">
-            <input id="apiKeyGroq" type="password" placeholder="Tempel API Key Groq di sini (gsk_...)" autocomplete="off" spellcheck="false" />
-            <button id="btnSaveGroqKey" class="btn primary">Simpan</button>
-          </div>
-          <span id="keyStatusGroq" class="muted">Memeriksa...</span>
-        </div>
-
-        <!-- Kolom API Key OpenAI -->
-        <div id="secOpenAiKey" class="key-section hidden">
-          <label>API Key OpenAI (sk-...):</label>
-          <div class="row">
-            <input id="apiKeyOpenAi" type="password" placeholder="Tempel API Key OpenAI di sini (sk-...)" autocomplete="off" spellcheck="false" />
-            <button id="btnSaveOpenAiKey" class="btn primary">Simpan</button>
-          </div>
-          <span id="keyStatusOpenAi" class="muted">Memeriksa...</span>
-        </div>
-
-        <!-- Kolom Custom API Base URL & Model -->
-        <div id="secCustomKey" class="key-section hidden">
-          <label>Custom Base URL (Contoh: https://api.openai.com/v1 atau proxy Anda):</label>
-          <input id="customBaseUrl" type="text" placeholder="https://api.your-custom-ai.com/v1" class="text-input" />
-          
-          <label style="margin-top: 8px;">Model Audio STT (Default: whisper-1):</label>
-          <input id="customSttModel" type="text" placeholder="whisper-1" class="text-input" />
-
-          <label style="margin-top: 8px;">API Key Custom:</label>
-          <div class="row">
-            <input id="apiKeyCustom" type="password" placeholder="Tempel API Key custom Anda" autocomplete="off" spellcheck="false" />
-            <button id="btnSaveCustomConfig" class="btn primary">Simpan Custom</button>
-          </div>
-        </div>
-
-        <p class="hint info-note">
-          Terjemahan Inggris &rarr; Indonesia ditangani langsung oleh <strong>Google Translate NMT Instan (50ms)</strong> secara gratis tanpa kuota dan tanpa API key.
-        </p>
-      </div>
-
-      <!-- TAB 2: LISENSI & PERANGKAT -->
-      <div id="tabContentLicense" class="tab-content hidden">
-        <div class="lic-box">
-          <div class="lic-row">
-            <span class="muted">ID Perangkat (Machine ID):</span>
-            <code id="licMachineId" class="code-box">MEMUAT...</code>
-          </div>
-          <div class="lic-row">
-            <span class="muted">Status Lisensi:</span>
-            <strong id="licStatusText">Trial Aktif</strong>
-          </div>
-          <div class="lic-row">
-            <span class="muted">Sisa Masa Trial:</span>
-            <strong id="licTrialDays" class="text-green">7 Hari</strong>
-          </div>
-        </div>
-
-        <div class="field-group" style="margin-top: 14px;">
-          <label>Punya Kode Lisensi Permanen / Pro? Masukkan di sini:</label>
-          <div class="row">
-            <input id="licKeyInput" type="text" placeholder="Format: TL1.xxxx.xxxx" autocomplete="off" spellcheck="false" />
-            <button id="btnActivateLic" class="btn primary">Aktivasi</button>
-          </div>
-          <span id="licActivateMsg" class="muted">1 lisensi terkunci khusus untuk perangkat ini.</span>
-        </div>
+        <button id="btnSummary" class="btn-action btn-secondary" title="Rangkum hasil pembicaraan menjadi Notulensi Rapat">
+          📋 Buat Notulensi
+        </button>
+        <button id="btnClear" class="btn-action btn-ghost" title="Hapus seluruh riwayat teks saat ini">
+          🗑️ Bersihkan
+        </button>
       </div>
     </section>
 
-    <!-- KONTROL UTAMA & OUTPUT -->
-    <main class="panel">
-      <div class="controls">
-        <button id="btnStart" class="btn primary">Mulai</button>
-        <button id="btnStop" class="btn" disabled>Stop</button>
-        <button id="btnClear" class="btn ghost">Bersihkan Teks</button>
-
-        <!-- Tombol Ringkasan & Ekspor -->
-        <button id="btnSummary" class="btn success-btn" title="Buat Ringkasan Notulensi Rapi">&#x1F4CB; Buat Ringkasan</button>
-
-        <span class="src">
-          <label for="source">Sumber suara:</label>
-          <select id="source">
-            <option value="system">Suara Sistem (Zoom/YouTube/Meet)</option>
-            <option value="mic">Mikrofon (Meeting Langsung)</option>
-            <option value="both">Keduanya (Mic + Speaker)</option>
-          </select>
-        </span>
+    <!-- Area Percakapan Realtime (EN Kecil Di Atas + ID Tebal Di Bawah) -->
+    <main class="stream-feed-container">
+      <div id="streamFeed" class="stream-feed">
+        <!-- Default State Saat Baru Dibuka -->
+        <div class="empty-state" id="emptyStatePlaceholder">
+          <div class="empty-icon">🎧</div>
+          <h3>Siap Menerjemahkan Percakapan Live</h3>
+          <p>Pilih sumber suara (Speaker atau Mic), lalu klik tombol <strong>Mulai Terjemah</strong>.<br/>Teks bahasa Inggris dan terjemahan bahasa Indonesia akan mengalir otomatis di bawah ini.</p>
+        </div>
       </div>
-
-      <section class="output">
-        <div class="pane">
-          <div class="pane-title">Inggris (Suara Asli)</div>
-          <div id="outEn" class="pane-body placeholder">Teks Inggris dari suara akan muncul di sini...</div>
-        </div>
-        <div class="pane">
-          <div class="pane-title">Indonesia (Terjemahan Instan)</div>
-          <div id="outId" class="pane-body placeholder">Hasil terjemahan Indonesia langsung muncul di sini...</div>
-        </div>
-      </section>
     </main>
   </div>
 
-  <!-- TAMPILAN MINI (FLOATING SUBTITLE OVERLAY) -->
-  <div id="miniView" class="mini-container hidden">
-    <div class="mini-header" data-tauri-drag-region>
-      <span class="mini-badge">Subtitle Live</span>
-      <div class="mini-actions">
-        <button id="btnMiniToggleStart" class="mini-ctrl-btn">&#x25B6;</button>
-        <button id="btnRestoreFull" class="mini-ctrl-btn" title="Kembali ke Layar Penuh">&#x2922;</button>
-      </div>
+  <!-- TAMPILAN SUBTITLE FLOATING BENING TRANSPARAN (MODE MINI) -->
+  <div id="miniView" class="floating-subtitle-widget hidden">
+    <!-- Kontrol Melayang Auto-Fade (Redup saat diam, menyala saat cursor hover) -->
+    <div class="floating-controls" data-tauri-drag-region>
+      <button id="btnMiniToggleStart" class="btn-floating-action" title="Mulai / Jeda Sesi">▶</button>
+      <button id="btnRestoreFull" class="btn-return-full" title="Kembalikan ke antarmuka aplikasi utuh">
+        🗖 Kembalikan ke Layar Utuh
+      </button>
+      <button id="btnMiniClear" class="btn-floating-action" title="Bersihkan Subtitle">🗑️</button>
     </div>
-    <div id="miniText" class="mini-text">Menunggu pembicara...</div>
+
+    <!-- Teks Subtitle Sinematik Tanpa Frame Gelap -->
+    <div class="subtitle-text-container">
+      <div id="miniSubEn" class="sub-en-cinematic">Waiting for speech...</div>
+      <div id="miniSubId" class="sub-id-cinematic">Menunggu pembicara bahasa Inggris...</div>
+    </div>
   </div>
 
-  <!-- MODAL RINGKASAN NOTULENSI -->
-  <div id="summaryModal" class="modal hidden">
-    <div class="modal-card">
+  <!-- MODAL PENGATURAN MULTI-PROVIDER STT & OFFLINE -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-settings">
       <div class="modal-header">
-        <h2>Notulensi & Ringkasan Diskusi AI</h2>
-        <button id="btnCloseModal" class="close-btn">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div id="summaryLoading" class="summary-loading hidden">
-          <span class="spinner"></span> Sedang merangkum pembicaraan ke Bahasa Indonesia yang rapi...
+        <div class="header-info">
+          <h2>Pengaturan Multi-Provider Speech-to-Text (STT)</h2>
+          <p>Pilih penyedia mesin pendengar suara sesuai kebutuhan rapat Anda. Kunci tersimpan aman di Windows Credential Manager.</p>
         </div>
-        <textarea id="summaryText" class="summary-area" placeholder="Hasil ringkasan rapat akan ditampilkan di sini dalam format rapi..."></textarea>
+        <button id="btnCloseSettings" class="btn-close-modal">&times;</button>
       </div>
+
+      <div class="modal-body settings-body-layout">
+        <!-- Grid Pilihan Provider -->
+        <div class="provider-grid">
+          <!-- 1. Groq -->
+          <div class="provider-card selected" data-provider="groq" id="cardGroq">
+            <div class="card-top">
+              <span class="card-title">⚡ Groq Whisper</span>
+              <span class="card-pill pill-green">Gratis Cepat</span>
+            </div>
+            <div class="card-desc">Latensi super kilat (~0.3 detik). Sangat direkomendasikan untuk penggunaan harian tanpa biaya.</div>
+          </div>
+
+          <!-- 2. Deepgram -->
+          <div class="provider-card" data-provider="deepgram" id="cardDeepgram">
+            <div class="card-top">
+              <span class="card-title">🎙️ Deepgram Nova-2</span>
+              <span class="card-pill pill-blue">Saldo $200</span>
+            </div>
+            <div class="card-desc">Akurasi tingkat enterprise untuk istilah teknis bisnis. Mendapat saldo gratis $200 pendaftar baru.</div>
+          </div>
+
+          <!-- 3. Gemini -->
+          <div class="provider-card" data-provider="gemini" id="cardGemini">
+            <div class="card-top">
+              <span class="card-title">✨ Google Gemini 2.0</span>
+              <span class="card-pill pill-purple">Free Tier</span>
+            </div>
+            <div class="card-desc">Multimodal audio Flash langsung dari Google. Kuota gratis tersedia setiap hari lewat Google AI Studio.</div>
+          </div>
+
+          <!-- 4. OpenAI -->
+          <div class="provider-card" data-provider="openai" id="cardOpenAi">
+            <div class="card-top">
+              <span class="card-title">🌐 OpenAI Whisper</span>
+              <span class="card-pill pill-orange">Berbayar</span>
+            </div>
+            <div class="card-desc">Model standar industri terpercaya dari OpenAI. Memerlukan akun API berbayar (Pay-as-you-go).</div>
+          </div>
+
+          <!-- 5. Offline -->
+          <div class="provider-card" data-provider="offline" id="cardOffline">
+            <div class="card-top">
+              <span class="card-title">💻 100% Offline</span>
+              <span class="card-pill pill-gray">Unduh 1-Klik</span>
+            </div>
+            <div class="card-desc">Berjalan mandiri di laptop tanpa internet dan tanpa kuota API. Unduh model audio sekali klik.</div>
+          </div>
+        </div>
+
+        <!-- Detail Konfigurasi Provider Aktif -->
+        <div class="provider-detail-panel">
+          <!-- DETAIL: GROQ -->
+          <div id="detailGroq" class="detail-section">
+            <div class="detail-header-row">
+              <h3>Konfigurasi Groq Cloud Whisper</h3>
+              <button class="btn-external-link" id="btnLinkGroq">
+                🔗 Buka Dashboard Groq API Keys ↗
+              </button>
+            </div>
+            <ol class="guide-steps">
+              <li>Klik tombol biru <strong>"Buka Dashboard Groq"</strong> di atas.</li>
+              <li>Login dengan akun Google Anda (100% Gratis).</li>
+              <li>Klik tombol <strong>"Create API Key"</strong> &rarr; Buat nama &rarr; Salin kuncinya (diawali <code>gsk_...</code>).</li>
+              <li>Tempelkan ke kotak di bawah lalu klik <strong>Simpan Kunci</strong>.</li>
+            </ol>
+            <div class="key-input-row">
+              <input type="password" id="inputKeyGroq" placeholder="Tempel API Key Groq Anda di sini (gsk_...)" autocomplete="off" spellcheck="false" />
+              <button class="btn-save-key" id="btnSaveKeyGroq">Simpan Kunci</button>
+            </div>
+            <div id="statusKeyGroq" class="key-hint-status">Memeriksa status kunci...</div>
+          </div>
+
+          <!-- DETAIL: DEEPGRAM -->
+          <div id="detailDeepgram" class="detail-section hidden">
+            <div class="detail-header-row">
+              <h3>Konfigurasi Deepgram Nova-2</h3>
+              <button class="btn-external-link" id="btnLinkDeepgram">
+                🔗 Buka Dashboard Deepgram ($200 Saldo) ↗
+              </button>
+            </div>
+            <ol class="guide-steps">
+              <li>Buka dashboard Deepgram dengan tombol di atas dan buat akun baru.</li>
+              <li>Akun baru otomatis mendapatkan saldo gratis senilai <strong>$200</strong> untuk ribuan jam audio.</li>
+              <li>Masuk ke menu <strong>API Keys</strong> &rarr; Klik <strong>Create New API Key</strong> &rarr; Salin kodenya.</li>
+              <li>Tempelkan ke kotak di bawah dan klik <strong>Simpan Kunci</strong>.</li>
+            </ol>
+            <div class="key-input-row">
+              <input type="password" id="inputKeyDeepgram" placeholder="Tempel API Key Deepgram Anda di sini" autocomplete="off" spellcheck="false" />
+              <button class="btn-save-key" id="btnSaveKeyDeepgram">Simpan Kunci</button>
+            </div>
+            <div id="statusKeyDeepgram" class="key-hint-status">Memeriksa status kunci...</div>
+          </div>
+
+          <!-- DETAIL: GEMINI -->
+          <div id="detailGemini" class="detail-section hidden">
+            <div class="detail-header-row">
+              <h3>Konfigurasi Google Gemini 2.0 Flash</h3>
+              <button class="btn-external-link" id="btnLinkGemini">
+                🔗 Buka Google AI Studio API Keys ↗
+              </button>
+            </div>
+            <ol class="guide-steps">
+              <li>Klik tombol link di atas untuk menuju ke Google AI Studio.</li>
+              <li>Login dengan akun Google Anda dan setujui syarat layanan.</li>
+              <li>Klik tombol <strong>"Get API key"</strong> / <strong>"Create API key"</strong>.</li>
+              <li>Salin API Key (diawali <code>AIzaSy...</code>), tempelkan di bawah ini, lalu simpan.</li>
+            </ol>
+            <div class="key-input-row">
+              <input type="password" id="inputKeyGemini" placeholder="Tempel API Key Google AI Studio (AIzaSy...)" autocomplete="off" spellcheck="false" />
+              <button class="btn-save-key" id="btnSaveKeyGemini">Simpan Kunci</button>
+            </div>
+            <div id="statusKeyGemini" class="key-hint-status">Memeriksa status kunci...</div>
+          </div>
+
+          <!-- DETAIL: OPENAI -->
+          <div id="detailOpenAi" class="detail-section hidden">
+            <div class="detail-header-row">
+              <h3>Konfigurasi OpenAI Whisper-1</h3>
+              <button class="btn-external-link" id="btnLinkOpenAi">
+                🔗 Buka OpenAI API Keys Dashboard ↗
+              </button>
+            </div>
+            <ol class="guide-steps">
+              <li>Kunjungi dashboard OpenAI API menggunakan link di atas.</li>
+              <li>Pastikan akun Anda memiliki saldo kredit API aktif (Pay-as-you-go).</li>
+              <li>Pilih menu <strong>API Keys</strong> &rarr; Klik <strong>Create new secret key</strong>.</li>
+              <li>Salin kunci rahasia (diawali <code>sk-...</code>) dan simpan di kolom berikut.</li>
+            </ol>
+            <div class="key-input-row">
+              <input type="password" id="inputKeyOpenAi" placeholder="Tempel API Key OpenAI (sk-...)" autocomplete="off" spellcheck="false" />
+              <button class="btn-save-key" id="btnSaveKeyOpenAi">Simpan Kunci</button>
+            </div>
+            <div id="statusKeyOpenAi" class="key-hint-status">Memeriksa status kunci...</div>
+          </div>
+
+          <!-- DETAIL: OFFLINE -->
+          <div id="detailOffline" class="detail-section hidden">
+            <div class="detail-header-row">
+              <h3>Transkripsi 100% Offline (Tanpa Kuota & Internet)</h3>
+              <span class="badge-offline-status" id="badgeOfflineStatus">Paket Siap Pasang</span>
+            </div>
+            <p class="offline-desc">
+              Aplikasi dapat memproses suara secara lokal di laptop Anda menggunakan model Whisper Ringan teroptimasi. Tidak membutuhkan API Key apa pun dan data percakapan tidak pernah keluar dari komputer.
+            </p>
+            <div class="offline-download-box">
+              <div class="offline-meta">
+                <strong>Model AI Suara Offline (ggml-tiny.en.bin / Whisper)</strong>
+                <span>Ukuran: ~75 MB (Cepat & Ringan untuk semua laptop)</span>
+              </div>
+              <button id="btnDownloadOfflineModel" class="btn-action btn-primary">
+                ⬇ Unduh Model Sekali Klik
+              </button>
+            </div>
+            <div id="offlineProgressBar" class="progress-container hidden">
+              <div class="progress-fill" id="offlineProgressFill" style="width: 0%;"></div>
+            </div>
+            <div id="offlineStatusMsg" class="key-hint-status">Status: Belum diunduh. Klik tombol di atas untuk mengaktifkan mode offline otomatis.</div>
+          </div>
+        </div>
+
+        <div class="note-box-translation">
+          💡 <strong>Terjemahan Instan Indonesia:</strong> Teks hasil transkripsi otomatis diterjemahkan ke Bahasa Indonesia secara langsung menggunakan Google Neural Machine Translation gratis dengan latensi cepat (~50-80ms).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LISENSI & TRIAL 7 HARI -->
+  <div id="licenseModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-license">
+      <div class="modal-header">
+        <div class="header-info">
+          <h2>Status Lisensi & Proteksi Perangkat</h2>
+          <p>Terjemah Live dilindungi lisensi Ed25519 yang terikat khusus ke Hardware ID laptop Anda.</p>
+        </div>
+        <button id="btnCloseLicense" class="btn-close-modal">&times;</button>
+      </div>
+
+      <div class="modal-body license-body">
+        <!-- Banner Countdown Trial -->
+        <div class="trial-banner" id="trialBannerBox">
+          <div class="trial-banner-left">
+            <h3 id="licStatusTitle">Masa Percobaan Trial 7 Hari</h3>
+            <p id="licStatusSubtitle">Anda memiliki akses penuh ke seluruh fitur aplikasi selama masa evaluasi.</p>
+          </div>
+          <div class="trial-days-box">
+            <span id="licDaysNumber">7</span>
+            <small>Hari Lagi</small>
+          </div>
+        </div>
+
+        <!-- Hardware ID -->
+        <div class="hwid-container">
+          <label>ID Perangkat Anda (Machine Hardware ID):</label>
+          <div class="hardware-id-box">
+            <code id="licMachineHwid">MENGAMBIL-ID-PERANGKAT...</code>
+            <button id="btnCopyHwid" class="btn-action btn-secondary btn-sm" title="Salin ID Perangkat">
+              📋 Salin ID
+            </button>
+          </div>
+          <small class="muted-note">Gunakan ID ini saat membeli lisensi komersial dari pengembang (Zaki Zain) untuk mendapatkan kode aktivasi permanen.</small>
+        </div>
+
+        <!-- Kolom Aktivasi Lisensi -->
+        <div class="activate-container">
+          <label>Punya Kode Lisensi Permanen (Pro)? Masukkan di sini:</label>
+          <div class="activate-input-row">
+            <input type="text" id="inputLicenseCode" placeholder="Contoh: TL1.xxxx.xxxx" autocomplete="off" spellcheck="false" />
+            <button id="btnSubmitActivation" class="btn-action btn-primary">Aktivasi Permanen</button>
+          </div>
+          <div id="licActivationFeedback" class="key-hint-status">1 Lisensi berlaku seumur hidup untuk perangkat ini.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RINGKASAN NOTULENSI RAPAT (.DOCX & .TXT) -->
+  <div id="summaryModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-summary">
+      <div class="modal-header">
+        <div class="header-info">
+          <h2>Notulensi Rapat & Ringkasan Diskusi AI</h2>
+          <p>Dihasilkan secara otomatis dari gabungan percakapan bahasa Inggris dan terjemahan Indonesia.</p>
+        </div>
+        <button id="btnCloseSummary" class="btn-close-modal">&times;</button>
+      </div>
+
+      <div class="modal-body summary-body">
+        <div id="summaryLoading" class="summary-loading hidden">
+          <span class="spinner"></span>
+          <span>Sedang menyusun Notulensi Rapat profesional ke Bahasa Indonesia...</span>
+        </div>
+        <textarea id="summaryText" class="summary-editor" placeholder="Hasil notulensi rapat akan muncul di sini..."></textarea>
+      </div>
+
       <div class="modal-footer">
-        <button id="btnDownloadTxt" class="btn ghost">&#x1F4BE; Download TXT (.txt)</button>
-        <button id="btnDownloadDocx" class="btn primary">&#x1F4C4; Download Word (.docx)</button>
+        <div class="footer-left">
+          <small class="muted-note">Format teks rapi dengan Ringkasan Eksekutif, Poin Pembahasan, & Action Items.</small>
+        </div>
+        <div class="footer-actions">
+          <button id="btnDownloadTxt" class="btn-action btn-secondary">💾 Ekspor Teks (.txt)</button>
+          <button id="btnDownloadDocx" class="btn-action btn-primary">📄 Ekspor Dokumen Word (.docx)</button>
+        </div>
       </div>
     </div>
   </div>
