@@ -7,6 +7,7 @@ mod docx;
 mod license;
 mod llm;
 mod offline;
+mod offline_translate;
 mod store;
 mod stt;
 
@@ -331,6 +332,18 @@ fn offline_model_installed(app: AppHandle) -> bool {
     offline::is_installed(&app)
 }
 
+// ---- Model Terjemahan Offline (Marian/M2M100 EN -> ID) ----
+
+#[tauri::command]
+async fn prepare_offline_translation(app: AppHandle) -> Result<(), String> {
+    offline_translate::prepare_offline_translation(app).await
+}
+
+#[tauri::command]
+fn offline_translation_ready() -> bool {
+    offline_translate::is_ready()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -357,7 +370,9 @@ fn main() {
             export_txt_file,
             export_docx_file,
             download_offline_model,
-            offline_model_installed
+            offline_model_installed,
+            prepare_offline_translation,
+            offline_translation_ready
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan Terjemah Live");

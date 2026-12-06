@@ -1,5 +1,5 @@
-//! Transkripsi audio live Multi-Provider (Groq, Deepgram, Gemini, OpenAI, Custom) -> Terjemahan Instan Indonesia (Google NMT).
-use crate::{audio, llm};
+//! Transkripsi audio live Multi-Provider (Groq, Deepgram, Gemini, OpenAI, Custom) -> Terjemahan Instan Indonesia (Google NMT) + fallback offline.
+use crate::{audio, llm, offline_translate};
 use serde_json::{json, Value};
 use std::{
     sync::{
@@ -9,6 +9,9 @@ use std::{
     time::Duration,
 };
 use tauri::{AppHandle, Emitter};
+
+/// Tipe model terjemahan offline yang dimuat sekali (lazy) saat internet tidak tersedia.
+type OfflineTranslator = Arc<Mutex<Option<Arc<offline_translate::OfflineTranslator>>>>;
 
 /// Interval pemeriksaan buffer (ms) — lebih kecil = potongan lebih cepat dikirim.
 const TICK_MS: u64 = 120;
@@ -220,7 +223,9 @@ pub async fn transcribe(
     }
 }
 
-/// Transkripsi satu kalimat, kirim event teks Inggris, lalu jalankan terjemahan cepat ke Bahasa Indonesia.
+/// Transkripsi satu kalimat, kirim event teks Inggris, lalu jalankan terjemahan ke Bahasa Indonesia.
+/// Terjemahan bersifat hybrid: Google Translate online dulu; jika gagal (tanpa internet),
+/// otomatis jatuh ke model terjemahan neural offline (Marian/M2M100).
 async fn process_segment(
     app: &AppHandle,
     provider: &str,
@@ -228,6 +233,7 @@ async fn process_segment(
     key: &str,
     stt_model: &str,
     offline_ctx: Option<&crate::offline::Ctx>,
+    offline_translator: &OfflineTranslator,
     seg: &[i16],
 ) {
     let result = if provider == "offline" {
@@ -255,12 +261,14 @@ async fn process_segment(
     // Pancarkan teks Inggris seketika (string murni agar kompatibel langsung dengan frontend)
     let _ = app.emit("transcript", text);
 
-    // Terjemahkan dengan Google Translate NMT instan (sub-100ms) tanpa kuota
+    // Terjemahan hybrid: online Google Translate -> offline neural fallback.
     let app_clone = app.clone();
     let text_s = text.to_string();
+    let translator = offline_translator.clone();
 
     tauri::async_runtime::spawn(async move {
-        match llm::translate_fast(&text_s).await {
+        let id = translate_hybrid(&app_clone, &translator, &text_s).await;
+        match id {
             Ok(id) => {
                 let id = id.trim();
                 if !id.is_empty() {
@@ -273,6 +281,42 @@ async fn process_segment(
             }
         }
     });
+}
+
+/// Terjemahan hybrid: coba Google Translate (online) terlebih dahulu,
+/// jika gagal (offline/error), gunakan model neural offline yang dimuat sekali (lazy).
+async fn translate_hybrid(
+    app: &AppHandle,
+    offline_translator: &OfflineTranslator,
+    text: &str,
+) -> Result<String, String> {
+    // 1) Coba terjemahan online (Google NMT, cepat, tanpa API key).
+    if let Ok(id) = llm::translate_fast(text).await {
+        return Ok(id);
+    }
+
+    // 2) Jatuh ke terjemahan offline (MarianMT). Muat model sekali saja.
+    let model_arc = {
+        let mut guard = offline_translator.lock().unwrap();
+        if guard.is_none() {
+            let _ = app.emit(
+                "info",
+                "Internet tidak tersedia. Beralih ke terjemahan offline...",
+            );
+            let model = tauri::async_runtime::spawn_blocking(offline_translate::load)
+                .await
+                .map_err(|e| format!("Gagal memuat model offline: {e}"))??;
+            *guard = Some(Arc::new(model));
+        }
+        // Clone Arc (murah) agar bisa dipindah ke thread blocking tanpa lifetime issue.
+        guard.as_ref().unwrap().clone()
+    };
+    let text = text.to_string();
+    // Inferensi neural bersifat CPU-bound, jalankan di thread blocking.
+    let result = tauri::async_runtime::spawn_blocking(move || offline_translate::translate(&model_arc, &text))
+        .await
+        .map_err(|e| format!("Terjemahan offline error: {e}"))?;
+    result
 }
 
 /// Loop pekerja latar audio
@@ -298,6 +342,9 @@ pub async fn live_loop(
         },
         None => None,
     };
+
+    // Model terjemahan offline dimuat secara lazy (hanya jika internet tidak tersedia).
+    let offline_translator: OfflineTranslator = Arc::new(Mutex::new(None));
 
     let mut pending: Vec<i16> = Vec::new();
     let mut preroll: Vec<i16> = Vec::new();
@@ -339,13 +386,13 @@ pub async fn live_loop(
             silence_ms = 0;
             preroll.clear();
             if seg.len() >= MIN_SEG && !is_silent(&seg) {
-                process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &seg).await;
+                process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &offline_translator, &seg).await;
             }
         }
     }
 
     // Sisa terakhir saat dihentikan.
     if !pending.is_empty() && pending.len() >= MIN_SEG && !is_silent(&pending) {
-        process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &pending).await;
+        process_segment(&app, &provider, &base, &key, &stt_model, offline_ctx.as_ref(), &offline_translator, &pending).await;
     }
 }

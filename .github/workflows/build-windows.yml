@@ -9,9 +9,25 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # libtorch dibutuhkan rust_bert (terjemahan offline) & whisper-rs (STT offline).
+      LIBTORCH: C:\libtorch
+      LIBTORCH_INCLUDE: C:\libtorch\include
+      LIBTORCH_LIB: C:\libtorch\lib
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
+
+      - name: Unduh libtorch CPU (v2.4)
+        run: |
+          $url = "https://download.pytorch.org/libtorch/cpu/libtorch-win-shared-with-deps-2.4.0%2Bcpu.zip"
+          $zip = "$env:TEMP\libtorch.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Expand-Archive -Path $zip -DestinationPath C:\ -Force
+          # Salin semua DLL libtorch ke folder resources agar ikut dibundle Tauri.
+          New-Item -ItemType Directory -Force -Path src-tauri\resources\libtorch | Out-Null
+          Copy-Item -Path C:\libtorch\lib\*.dll -Destination src-tauri\resources\libtorch\ -Force
+          Get-ChildItem src-tauri\resources\libtorch | Select-Object Name
 
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
@@ -33,6 +49,14 @@ jobs:
       - name: Build
         run: cargo tauri build
 
+      - name: Pastikan DLL libtorch berada di samping exe
+        run: |
+          Copy-Item -Path src-tauri\resources\libtorch\*.dll -Destination src-tauri\target\release\ -Force
+          # Juga ke folder NSIS installer agar tercakup dalam setup.
+          if (Test-Path src-tauri\target\release\bundle\nsis) {
+            Copy-Item -Path src-tauri\resources\libtorch\*.dll -Destination src-tauri\target\release\bundle\nsis\ -Force
+          }
+
       - name: Unggah hasil
         uses: actions/upload-artifact@v4
         with:
@@ -40,4 +64,5 @@ jobs:
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/terjemah-live.exe
+            src-tauri/target/release/*.dll
           if-no-files-found: warn

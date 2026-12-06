@@ -256,11 +256,29 @@
               <div class="progress-fill" id="offlineProgressFill" style="width: 0%;"></div>
             </div>
             <div id="offlineStatusMsg" class="key-hint-status">Status: Belum diunduh. Klik tombol di atas untuk mengaktifkan mode offline otomatis.</div>
+
+            <div class="detail-header-row" style="margin-top:18px;">
+              <h3>Terjemahan Offline (EN → ID Tanpa Internet)</h3>
+              <span class="badge-offline-status" id="badgeOfflineTranslate">Belum siap</span>
+            </div>
+            <p class="offline-desc">
+              Jika internet tidak tersedia, aplikasi otomatis beralih ke model terjemahan neural lokal (Marian/M2M100). Unduh model sekali untuk menerjemahkan tanpa koneksi.
+            </p>
+            <div class="offline-download-box">
+              <div class="offline-meta">
+                <strong>Model Terjemahan EN → ID (MarianMT)</strong>
+                <span>Ukuran: ~300 MB (diunduh sekali, selamanya offline)</span>
+              </div>
+              <button id="btnDownloadTranslateModel" class="btn-action btn-primary">
+                ⬇ Unduh Model Terjemahan
+              </button>
+            </div>
+            <div id="offlineTranslateStatusMsg" class="key-hint-status">Status: Belum diunduh. Aplikasi tetap menggunakan Google Translate saat ada internet.</div>
           </div>
         </div>
 
         <div class="note-box-translation">
-          💡 <strong>Terjemahan Instan Indonesia:</strong> Teks hasil transkripsi otomatis diterjemahkan ke Bahasa Indonesia secara langsung menggunakan Google Neural Machine Translation gratis dengan latensi cepat (~50-80ms).
+          💡 <strong>Terjemahan Hybrid:</strong> Saat ada internet, teks diterjemahkan via Google NMT (cepat & akurat). Jika internet terputus, otomatis beralih ke model terjemahan lokal yang sudah diunduh (tanpa API Key).
         </div>
       </div>
     </div>

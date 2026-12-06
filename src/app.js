@@ -376,6 +376,60 @@ async function setupOfflineDownload() {
       btn.disabled = false;
     }
   });
+
+  setupOfflineTranslateDownload();
+}
+
+// 7b. UNDUH MODEL TERJEMAHAN OFFLINE (M2M100 EN -> ID)
+async function setupOfflineTranslateDownload() {
+  const btn = document.getElementById("btnDownloadTranslateModel");
+  const msg = document.getElementById("offlineTranslateStatusMsg");
+  const badge = document.getElementById("badgeOfflineTranslate");
+
+  const markReady = () => {
+    if (badge) {
+      badge.textContent = "Siap";
+      badge.style.background = "rgba(16, 185, 129, 0.2)";
+      badge.style.color = "#34d399";
+    }
+    if (msg) {
+      msg.textContent = "✓ Model terjemahan offline siap. Aplikasi dapat menerjemahkan tanpa internet.";
+      msg.className = "key-hint-status ok";
+    }
+    if (btn) {
+      btn.textContent = "✓ Model Siap Digunakan";
+      btn.disabled = false;
+    }
+  };
+
+  // Model terjemahan hanya disiapkan saat pengguna klik tombol (untuk menghindari
+  // unduhan tak terduga saat startup). Status "Siap" ditampilkan setelah berhasil.
+
+  listen("offline_translate_status", (event) => {
+    if (msg && event.payload) {
+      msg.textContent = String(event.payload);
+      msg.className = "key-hint-status";
+    }
+  });
+
+  btn?.addEventListener("click", async () => {
+    btn.disabled = true;
+    if (msg) {
+      msg.textContent = "Menyiapkan model terjemahan (unduhan otomatis)...";
+      msg.className = "key-hint-status";
+    }
+    try {
+      await invoke("prepare_offline_translation");
+      markReady();
+    } catch (err) {
+      console.error("Gagal menyiapkan model terjemahan:", err);
+      if (msg) {
+        msg.textContent = "Gagal menyiapkan model: " + err;
+        msg.className = "key-hint-status err";
+      }
+      btn.disabled = false;
+    }
+  });
 }
 
 // =============================================================================
@@ -690,27 +744,38 @@ function buildLocalSummary() {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });
   const poinId = meetingHistory
-    .filter(m => m.id)
-    .map(m => `- [${m.time}] ${m.id}`);
-  const transkrip = meetingHistory
-    .map(m => `- [${m.time}] (EN) ${m.en}\n  (ID) ${m.id}`);
+    .filter(m => m.id && m.id.trim().length > 0)
+    .map(m => m.id.trim());
+
+  // Gabungkan kalimat menjadi paragraf naratif (tanpa timestamp).
+  const narasi = poinId.length ? poinId.join(" ") : "";
+  // Pecah menjadi beberapa topik sederhana (kelompok per ~5 kalimat).
+  const topik = [];
+  for (let i = 0; i < poinId.length; i += 5) {
+    topik.push(poinId.slice(i, i + 5));
+  }
+  const daftarPembahasan = topik.map((g, i) =>
+    `### ${i + 1}. Topik Pembahasan ${i + 1}\n**Pembahasan:** ${g.join(" ")}`
+  );
 
   return [
-    "# NOTULENSI RAPAT / RINGKASAN DISKUSI",
-    `Tanggal: ${tanggal}`,
+    "# NOTULENSI RAPAT",
+    `**Tanggal:** ${tanggal}`,
+    "**Waktu:** Sesi Diskusi",
+    "**Judul Rapat:** Ringkasan Pembahasan",
+    "**Peserta:** Peserta rapat",
     "",
     "## Ringkasan Eksekutif",
-    `Rapat/dikusi ini mencatat ${meetingHistory.length} segmen percakapan. ` +
-      "Ringkasan terstruktur di bawah ini dihasilkan secara otomatis dari transkrip terjemahan live.",
+    narasi || "(Belum ada percakapan yang tercatat.)",
     "",
-    "## Poin-Poin Utama Pembahasan",
-    ...(poinId.length ? poinId : ["- (Tidak ada poin percakapan yang tercatat)"]),
+    "## Daftar Pembahasan",
+    ...(daftarPembahasan.length ? daftarPembahasan : ["### 1. (Belum ada pembahasan)"]),
     "",
-    "## Transkrip Percakapan (EN / ID)",
-    ...(transkrip.length ? transkrip : ["- (Kosong)"]),
+    "## Tindak Lanjut (Action Items)",
+    "- (Tidak ada tindak lanjut yang terdeteksi secara otomatis)",
     "",
     "## Catatan",
-    "- Ringkasan ini dibuat secara lokal tanpa layanan AI. Untuk ringkasan naratif yang lebih lengkap, aktifkan koneksi internet dan API Key provider ringkasan.",
+    "- Dokumen ini disusun secara lokal tanpa layanan AI. Untuk notulen yang lebih akurat dan naratif, aktifkan koneksi internet dan API Key provider ringkasan.",
   ].join("\n");
 }
 
