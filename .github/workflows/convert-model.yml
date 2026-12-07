@@ -47,15 +47,50 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
 
-      - name: Clone rust-bert (untuk binari convert-tensor)
-        run: git clone --depth 1 https://github.com/guillaume-be/rust-bert.git rust-bert
+      - name: Unduh convert_model.py (skrip resmi rust-bert)
+        # Hanya butuh skrip Python-nya (bin -> npz). Binari convert-tensor resmi
+        # TIDAK dipakai karena menarik seluruh dependensi rust-bert termasuk `ort`
+        # yang sudah di-yank di crates.io -> error saat `cargo run`.
+        run: |
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/guillaume-be/rust-bert/main/utils/convert_model.py" -OutFile convert_model.py -UseBasicParsing
 
-      - name: Konversi bobot -> rust_model.ot
-        # convert_model.py menulis model.npz & rust_model.ot ke folder berkas sumber,
-        # lalu menjalankan binari convert-tensor dari rust-bert/Cargo.toml.
+      - name: Buat alat konversi npz -> ot (mandiri, hanya butuh tch)
+        # Binari mini yang persis menjalankan apa yang dilakukan convert-tensor:
+        # tch::Tensor::read_npz lalu save_multi. Menghindari pohon dependensi
+        # rust-bert (khususnya `ort` yang di-yank).
+        run: |
+          New-Item -ItemType Directory -Force -Path npz2ot\src | Out-Null
+          @"
+          [package]
+          name = "npz2ot"
+          version = "0.1.0"
+          edition = "2021"
+          [dependencies]
+          tch = { version = "0.17", features = ["download-libtorch"] }
+          "@ | Set-Content -Path npz2ot\Cargo.toml
+          @"
+          use std::env;
+          use tch::Tensor;
+          fn main() -> Result<(), Box<dyn std::error::Error>> {
+              let args: Vec<String> = env::args().collect();
+              let tensors = Tensor::read_npz(&args[1])?;
+              Tensor::save_multi(&tensors, &args[2])?;
+              Ok(())
+          }
+          "@ | Set-Content -Path npz2ot\src\main.rs
+
+      - name: Konversi pytorch_model.bin -> model.npz
+        # convert_model.py menulis model.npz lalu mencoba memanggil convert-tensor
+        # (subprocess.run tanpa check=True, jadi gagal di sana TIDAK menghentikan skrip).
         working-directory: model
         run: |
-          python ..\rust-bert\utils\convert_model.py pytorch_model.bin --download_libtorch
+          python ..\convert_model.py pytorch_model.bin
+          Get-ChildItem model.npz | Select-Object Name, Length
+
+      - name: Konversi model.npz -> rust_model.ot
+        working-directory: model
+        run: |
+          cargo run --manifest-path ..\npz2ot\Cargo.toml -- model.npz rust_model.ot
           Get-ChildItem rust_model.ot | Select-Object Name, Length
 
       - name: Unggah ke GitHub Release
