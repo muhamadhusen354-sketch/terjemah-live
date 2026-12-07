@@ -296,21 +296,25 @@ async fn translate_hybrid(
     }
 
     // 2) Jatuh ke terjemahan offline (MarianMT). Muat model sekali saja.
-    let model_arc = {
-        let mut guard = offline_translator.lock().unwrap();
-        if guard.is_none() {
-            let _ = app.emit(
-                "info",
-                "Internet tidak tersedia. Beralih ke terjemahan offline...",
-            );
-            let model = tauri::async_runtime::spawn_blocking(offline_translate::load)
-                .await
-                .map_err(|e| format!("Gagal memuat model offline: {e}"))??;
-            *guard = Some(Arc::new(model));
-        }
-        // Clone Arc (murah) agar bisa dipindah ke thread blocking tanpa lifetime issue.
-        guard.as_ref().unwrap().clone()
-    };
+    // Penting: kunci (Mutex) TIDAK boleh ditahan melewati `.await` agar future tetap `Send`.
+    let needs_load = offline_translator.lock().unwrap().is_none();
+    if needs_load {
+        let _ = app.emit(
+            "info",
+            "Internet tidak tersedia. Beralih ke terjemahan offline...",
+        );
+        let model = tauri::async_runtime::spawn_blocking(offline_translate::load)
+            .await
+            .map_err(|e| format!("Gagal memuat model offline: {e}"))??;
+        *offline_translator.lock().unwrap() = Some(Arc::new(model));
+    }
+    // Clone Arc (murah) agar bisa dipindah ke thread blocking tanpa lifetime issue.
+    let model_arc = offline_translator
+        .lock()
+        .unwrap()
+        .as_ref()
+        .expect("model offline seharusnya sudah dimuat")
+        .clone();
     let text = text.to_string();
     // Inferensi neural bersifat CPU-bound, jalankan di thread blocking.
     let result = tauri::async_runtime::spawn_blocking(move || offline_translate::translate(&model_arc, &text))

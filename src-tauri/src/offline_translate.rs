@@ -46,8 +46,7 @@ pub fn translate(model: &OfflineTranslator, text: &str) -> Result<String, String
 /// Mengembalikan Ok ketika model sudah ter-unduh dan siap dipakai.
 pub async fn prepare_offline_translation(app: AppHandle) -> Result<(), String> {
     let _ = app.emit("offline_translate_status", "Memulai unduhan model terjemahan...");
-    // Buat handle yang bisa dikirim ke thread blocking (rust_bert bersifat sync/CPU-bound).
-    let app_clone = app.clone();
+    // Muat model di thread blocking (rust_bert bersifat sync/CPU-bound).
     let result = tauri::async_runtime::spawn_blocking(move || {
         let model = load()?;
         // Tes cepat agar model benar-benar termuat.
