@@ -10,8 +10,11 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
-/// Tipe model terjemahan offline yang dimuat sekali (lazy) saat internet tidak tersedia.
-type OfflineTranslator = Arc<Mutex<Option<Arc<offline_translate::OfflineTranslator>>>>;
+/// Tipe penyimpan model terjemahan offline yang dimuat sekali (lazy).
+/// Catatan: model rust-bert bersifat `Send` tetapi BUKAN `Sync` (membungkus pointer
+/// C `*mut C_tensor`), sehingga tidak boleh dibungkus `Arc<TranslationModel>` (butuh
+/// `Sync`). Model disimpan di dalam `Mutex` dan hanya diakses dari thread blocking.
+type OfflineTranslator = Arc<Mutex<Option<offline_translate::OfflineTranslator>>>;
 
 /// Interval pemeriksaan buffer (ms) — lebih kecil = potongan lebih cepat dikirim.
 const TICK_MS: u64 = 120;
@@ -295,32 +298,21 @@ async fn translate_hybrid(
         return Ok(id);
     }
 
-    // 2) Jatuh ke terjemahan offline (MarianMT). Muat model sekali saja.
-    // Penting: kunci (Mutex) TIDAK boleh ditahan melewati `.await` agar future tetap `Send`.
-    let needs_load = offline_translator.lock().unwrap().is_none();
-    if needs_load {
+    // 2) Jatuh ke terjemahan offline (MarianMT).
+    // Model dikunci dan dipakai HANYA di dalam thread blocking (tanpa `.await`),
+    // karena TranslationModel bersifat `Send` namun bukan `Sync`.
+    if offline_translator.lock().unwrap().is_none() {
         let _ = app.emit(
             "info",
             "Internet tidak tersedia. Beralih ke terjemahan offline...",
         );
-        let model = tauri::async_runtime::spawn_blocking(offline_translate::load)
-            .await
-            .map_err(|e| format!("Gagal memuat model offline: {e}"))??;
-        *offline_translator.lock().unwrap() = Some(Arc::new(model));
     }
-    // Clone Arc (murah) agar bisa dipindah ke thread blocking tanpa lifetime issue.
-    let model_arc = offline_translator
-        .lock()
-        .unwrap()
-        .as_ref()
-        .expect("model offline seharusnya sudah dimuat")
-        .clone();
+    let store = offline_translator.clone();
     let text = text.to_string();
-    // Inferensi neural bersifat CPU-bound, jalankan di thread blocking.
-    let result = tauri::async_runtime::spawn_blocking(move || offline_translate::translate(&model_arc, &text))
+    // Inferensi neural bersifat CPU-bound; muat (bila perlu) & jalankan di thread blocking.
+    tauri::async_runtime::spawn_blocking(move || offline_translate::translate_with_store(&store, &text))
         .await
-        .map_err(|e| format!("Terjemahan offline error: {e}"))?;
-    result
+        .map_err(|e| format!("Terjemahan offline error: {e}"))?
 }
 
 /// Loop pekerja latar audio

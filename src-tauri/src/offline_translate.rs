@@ -42,6 +42,22 @@ pub fn translate(model: &OfflineTranslator, text: &str) -> Result<String, String
         .ok_or_else(|| "Hasil terjemahan offline kosong".to_string())
 }
 
+/// Muat model (bila belum ada) lalu terjemahkan, seluruhnya sambil memegang kunci.
+/// WAJIB dipanggil dari thread blocking: `MutexGuard` tidak boleh melewati `.await`,
+/// dan `MutexGuard` juga tidak `Send`.
+pub fn translate_with_store(
+    store: &std::sync::Mutex<Option<OfflineTranslator>>,
+    text: &str,
+) -> Result<String, String> {
+    let mut guard = store
+        .lock()
+        .map_err(|_| "Kunci model terjemahan offline rusak".to_string())?;
+    if guard.is_none() {
+        *guard = Some(load()?);
+    }
+    translate(guard.as_ref().expect("model baru saja dimuat"), text)
+}
+
 /// Perintah Tauri: siapkan (unduh) model terjemahan offline.
 /// Mengembalikan Ok ketika model sudah ter-unduh dan siap dipakai.
 pub async fn prepare_offline_translation(app: AppHandle) -> Result<(), String> {
