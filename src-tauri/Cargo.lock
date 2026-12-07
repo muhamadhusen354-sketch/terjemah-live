@@ -582,6 +582,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6d7d7104419e9f286686dbf55e39bcd6671b36c3e3d65eab354be7941b0d03e"
 dependencies = [
  "encode_unicode",
+ "libc",
  "windows-link 0.2.1",
 ]
 
@@ -5031,6 +5032,7 @@ name = "terjemah-live"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "console",
  "cpal",
  "ed25519-dalek",
  "hound",

@@ -22,6 +22,11 @@ base64 = "0.22"
 machine-uid = "0.5"
 whisper-rs = "0.12"
 rust-bert = "0.23"
+# Workaround kompatibilitas: console 0.16 menggerbangi Term/Style/measure_text_width
+# di balik fitur "std", sedangkan indicatif 0.16.2 (lewat cached-path) memuat console
+# dengan default-features=false tanpa mengaktifkan "std" -> error E0432.
+# Menambahkan console dengan fitur "std" memaksa feature-unification mengaktifkannya.
+console = { version = "0.16", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "s"
