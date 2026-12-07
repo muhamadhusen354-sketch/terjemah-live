@@ -380,7 +380,7 @@ async function setupOfflineDownload() {
   setupOfflineTranslateDownload();
 }
 
-// 7b. UNDUH MODEL TERJEMAHAN OFFLINE (M2M100 EN -> ID)
+// 7b. UNDUH MODEL TERJEMAHAN OFFLINE (MarianMT opus-mt-en-id EN -> ID, ~300 MB)
 async function setupOfflineTranslateDownload() {
   const btn = document.getElementById("btnDownloadTranslateModel");
   const msg = document.getElementById("offlineTranslateStatusMsg");

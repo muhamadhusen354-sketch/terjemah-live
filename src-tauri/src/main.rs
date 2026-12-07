@@ -332,7 +332,7 @@ fn offline_model_installed(app: AppHandle) -> bool {
     offline::is_installed(&app)
 }
 
-// ---- Model Terjemahan Offline (Marian/M2M100 EN -> ID) ----
+// ---- Model Terjemahan Offline (MarianMT opus-mt-en-id EN -> ID) ----
 
 #[tauri::command]
 async fn prepare_offline_translation(app: AppHandle) -> Result<(), String> {
@@ -340,8 +340,8 @@ async fn prepare_offline_translation(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn offline_translation_ready() -> bool {
-    offline_translate::is_ready()
+fn offline_translation_ready(app: AppHandle) -> bool {
+    offline_translate::is_ready(&app)
 }
 
 fn main() {

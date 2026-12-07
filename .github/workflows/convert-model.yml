@@ -1,0 +1,70 @@
+name: Convert EN-ID Marian Model
+
+# Mengonversi bobot Helsinki-NLP/opus-mt-en-id (pytorch_model.bin) ke format
+# TorchScript rust_model.ot yang dapat dimuat rust-bert, lalu mengunggahnya
+# (beserta config.json, vocab.json, source.spm) sebagai aset GitHub Release.
+#
+# Cukup dijalankan SEKALI secara manual dari tab Actions (atau saat model berubah).
+# Tag rilis di sini ("model-en-id-v1") harus sama dengan konstanta RELEASE_BASE di
+# src-tauri/src/offline_translate.rs agar aplikasi dapat mengunduhnya saat tombol ditekan.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: windows-latest
+    steps:
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Pasang torch (CPU) & numpy
+        # torch di-pin ke 2.4.x: torch 2.6+ mengubah default torch.load menjadi
+        # weights_only=True sehingga gagal memuat pytorch_model.bin gaya lama.
+        # numpy dipasang dari PyPI (index CPU PyTorch tidak menyediakannya).
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+          pip install "torch==2.4.0" --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Unduh berkas model dari HuggingFace
+        run: |
+          $base = "https://huggingface.co/Helsinki-NLP/opus-mt-en-id/resolve/main"
+          New-Item -ItemType Directory -Force -Path model | Out-Null
+          foreach ($f in @("pytorch_model.bin", "config.json", "vocab.json", "source.spm")) {
+            Invoke-WebRequest -Uri "$base/$f" -OutFile "model\$f" -UseBasicParsing
+          }
+          Get-ChildItem model | Select-Object Name, Length
+
+      - name: Siapkan Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clone rust-bert (untuk binari convert-tensor)
+        run: git clone --depth 1 https://github.com/guillaume-be/rust-bert.git rust-bert
+
+      - name: Konversi bobot -> rust_model.ot
+        # convert_model.py menulis model.npz & rust_model.ot ke folder berkas sumber,
+        # lalu menjalankan binari convert-tensor dari rust-bert/Cargo.toml.
+        working-directory: model
+        run: |
+          python ..\rust-bert\utils\convert_model.py pytorch_model.bin --download_libtorch
+          Get-ChildItem rust_model.ot | Select-Object Name, Length
+
+      - name: Unggah ke GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: model-en-id-v1
+          name: Model EN-ID (opus-mt-en-id)
+          body: "Bobot MarianMT EN->ID format TorchScript (rust_model.ot) + berkas tokenizer, untuk fitur terjemahan offline Terjemah Live."
+          files: |
+            model/rust_model.ot
+            model/config.json
+            model/vocab.json
+            model/source.spm

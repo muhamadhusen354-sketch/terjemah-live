@@ -5045,6 +5045,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tch",
  "tokio",
  "whisper-rs",
  "zip 2.6.1",

@@ -22,6 +22,9 @@ base64 = "0.22"
 machine-uid = "0.5"
 whisper-rs = "0.12"
 rust-bert = "0.23"
+# tch dipakai langsung hanya untuk tipe Device (CPU) saat membangun TranslationConfig.
+# Versinya harus sama dengan yang diresolusi rust-bert (0.17.0) agar tidak ada dua instance.
+tch = "0.17"
 # Workaround kompatibilitas: console 0.16 menggerbangi Term/Style/measure_text_width
 # di balik fitur "std", sedangkan indicatif 0.16.2 (lewat cached-path) memuat console
 # dengan default-features=false tanpa mengaktifkan "std" -> error E0432.

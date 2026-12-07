@@ -228,7 +228,7 @@ pub async fn transcribe(
 
 /// Transkripsi satu kalimat, kirim event teks Inggris, lalu jalankan terjemahan ke Bahasa Indonesia.
 /// Terjemahan bersifat hybrid: Google Translate online dulu; jika gagal (tanpa internet),
-/// otomatis jatuh ke model terjemahan neural offline (Marian/M2M100).
+/// otomatis jatuh ke model terjemahan neural offline (MarianMT opus-mt-en-id).
 async fn process_segment(
     app: &AppHandle,
     provider: &str,
@@ -309,10 +309,13 @@ async fn translate_hybrid(
     }
     let store = offline_translator.clone();
     let text = text.to_string();
+    let app_handle = app.clone();
     // Inferensi neural bersifat CPU-bound; muat (bila perlu) & jalankan di thread blocking.
-    tauri::async_runtime::spawn_blocking(move || offline_translate::translate_with_store(&store, &text))
-        .await
-        .map_err(|e| format!("Terjemahan offline error: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        offline_translate::translate_with_store(&app_handle, &store, &text)
+    })
+    .await
+    .map_err(|e| format!("Terjemahan offline error: {e}"))?
 }
 
 /// Loop pekerja latar audio
