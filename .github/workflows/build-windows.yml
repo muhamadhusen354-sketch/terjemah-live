@@ -11,9 +11,13 @@ jobs:
     runs-on: windows-latest
     env:
       # libtorch dibutuhkan rust_bert (terjemahan offline) & whisper-rs (STT offline).
+      # PENTING: build script torch-sys menambahkan sendiri "include" dan "lib"
+      # ke variabel ini, jadi nilainya harus ROOT libtorch (bukan subfolder).
+      # Salah set (mis. C:\libtorch\include) menghasilkan path ganda
+      # C:\libtorch\include\include -> error C1083 header tidak ditemukan.
       LIBTORCH: C:\libtorch
-      LIBTORCH_INCLUDE: C:\libtorch\include
-      LIBTORCH_LIB: C:\libtorch\lib
+      LIBTORCH_INCLUDE: C:\libtorch
+      LIBTORCH_LIB: C:\libtorch
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
