@@ -25,10 +25,11 @@ jobs:
       - name: Pasang torch (CPU) & numpy
         # torch di-pin ke 2.4.x: torch 2.6+ mengubah default torch.load menjadi
         # weights_only=True sehingga gagal memuat pytorch_model.bin gaya lama.
-        # numpy dipasang dari PyPI (index CPU PyTorch tidak menyediakannya).
+        # numpy dipasang <2 dari PyPI: torch 2.4 dikompilasi terhadap NumPy 1.x,
+        # jadi NumPy 2.x menyebabkan v.cpu().numpy() gagal ("Numpy is not available").
         run: |
           python -m pip install --upgrade pip
-          pip install numpy
+          pip install "numpy<2"
           pip install "torch==2.4.0" --index-url https://download.pytorch.org/whl/cpu
 
       - name: Unduh berkas model dari HuggingFace
