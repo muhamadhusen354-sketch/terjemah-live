@@ -743,6 +743,8 @@ function buildLocalSummary() {
   const tanggal = new Date().toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });
+  
+  // Ambil konten asli dari meeting history (bukan hanya ID)
   const poinId = meetingHistory
     .filter(m => m.id && m.id.trim().length > 0)
     .map(m => m.id.trim());
