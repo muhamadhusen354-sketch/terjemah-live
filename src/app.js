@@ -747,14 +747,19 @@ function buildLocalSummary() {
     .filter(m => m.id && m.id.trim().length > 0)
     .map(m => m.id.trim());
 
-  // Gabungkan kalimat menjadi paragraf naratif (tanpa timestamp).
+  // Buat narasi paragraf dengan kalimat yang relevan
   const narasi = poinId.length ? poinId.join(" ") : "";
-  // Pecah menjadi beberapa topik sederhana (kelompok per ~5 kalimat).
+  
+  // Pecah menjadi topik dengan kalimat yang relevan (kelompok 3-5 kalimat)
   const topik = [];
-  for (let i = 0; i < poinId.length; i += 5) {
-    topik.push(poinId.slice(i, i + 5));
+  for (let i = 0; i < poinId.length; i += 3) {
+    const topikKalimat = poinId.slice(i, Math.min(i + 5, poinId.length));
+    if (topikKalimat.length > 0) {
+      topik.push(topikKalimat);
+    }
   }
-  const daftarPembahasan = topik.map((g, i) =>
+  
+  const daftarPembahasan = topik.map((g, i) => 
     `### ${i + 1}. Topik Pembahasan ${i + 1}\n**Pembahasan:** ${g.join(" ")}`
   );
 
