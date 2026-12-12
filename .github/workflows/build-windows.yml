@@ -1,10 +1,15 @@
 name: Build Windows (Tauri)
 
 # Jalankan manual dari tab Actions, atau otomatis saat push ke branch main.
+# Filter: build Tauri (berat) hanya dijalankan bila file aplikasi desktop berubah,
+# sehingga push yang hanya menyentuh folder web/ tidak memicunya.
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
 
 jobs:
   build:
