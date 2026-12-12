@@ -20,11 +20,7 @@
       </div>
       <div class="titlebar-right">
         <span id="trialBadge" class="license-badge" title="Klik untuk informasi lisensi atau aktivasi">⏳ Trial 7 Hari</span>
-        <button id="btnMini" class="btn-topbar" title="Ubah ke Mode Subtitle Bening Transparan">🗖 Subtitle Transparan</button>
-        <label class="topbar-chk" title="Jaga jendela selalu di depan aplikasi lain">
-          <input type="checkbox" id="onTop" /> Di Depan
-        </label>
-        <button id="btnSettings" class="btn-topbar">⚙️ Pengaturan Provider</button>
+        <button id="btnSettings" class="btn-topbar">⚙️ Pengaturan</button>
         <div id="status" class="status-indicator off">Siap</div>
       </div>
     </header>
@@ -47,9 +43,6 @@
       </div>
 
       <div class="toolbar-right">
-        <div id="activeProviderBadge" class="provider-status-badge" title="Klik untuk mengganti penyedia audio AI">
-          ⚡ STT: Groq Whisper (Gratis)
-        </div>
         <button id="btnSummary" class="btn-action btn-secondary" title="Rangkum hasil pembicaraan menjadi Notulensi Rapat">
           📋 Buat Notulensi
         </button>
@@ -95,8 +88,9 @@
     <div class="modal-card modal-settings">
       <div class="modal-header">
         <div class="header-info">
-          <h2>Pengaturan Multi-Provider Speech-to-Text (STT)</h2>
-          <p>Pilih penyedia mesin pendengar suara sesuai kebutuhan rapat Anda. Kunci tersimpan aman di Windows Credential Manager.</p>
+          <h2>Pengaturan Kunci API</h2>
+          <p><strong>Wajib diisi:</strong> Groq (untuk mendengar suara) dan Gemini (untuk merangkum notulen).<br/>
+             <strong>Opsional:</strong> Deepgram, OpenAI, dan Offline — isi hanya bila ingin memakainya.</p>
         </div>
         <button id="btnCloseSettings" class="btn-close-modal">&times;</button>
       </div>
@@ -108,7 +102,7 @@
           <div class="provider-card selected" data-provider="groq" id="cardGroq">
             <div class="card-top">
               <span class="card-title">⚡ Groq Whisper</span>
-              <span class="card-pill pill-green">Gratis Cepat</span>
+              <span class="card-pill pill-green">Wajib · Gratis</span>
             </div>
             <div class="card-desc">Latensi super kilat (~0.3 detik). Sangat direkomendasikan untuk penggunaan harian tanpa biaya.</div>
           </div>
@@ -117,7 +111,7 @@
           <div class="provider-card" data-provider="deepgram" id="cardDeepgram">
             <div class="card-top">
               <span class="card-title">🎙️ Deepgram Nova-2</span>
-              <span class="card-pill pill-blue">Saldo $200</span>
+              <span class="card-pill pill-gray">Opsional</span>
             </div>
             <div class="card-desc">Akurasi tingkat enterprise untuk istilah teknis bisnis. Mendapat saldo gratis $200 pendaftar baru.</div>
           </div>
@@ -126,7 +120,7 @@
           <div class="provider-card" data-provider="gemini" id="cardGemini">
             <div class="card-top">
               <span class="card-title">✨ Google Gemini 2.0</span>
-              <span class="card-pill pill-purple">Free Tier</span>
+              <span class="card-pill pill-purple">Wajib · Gratis</span>
             </div>
             <div class="card-desc">Multimodal audio Flash langsung dari Google. Kuota gratis tersedia setiap hari lewat Google AI Studio.</div>
           </div>
@@ -135,7 +129,7 @@
           <div class="provider-card" data-provider="openai" id="cardOpenAi">
             <div class="card-top">
               <span class="card-title">🌐 OpenAI Whisper</span>
-              <span class="card-pill pill-orange">Berbayar</span>
+              <span class="card-pill pill-gray">Opsional</span>
             </div>
             <div class="card-desc">Model standar industri terpercaya dari OpenAI. Memerlukan akun API berbayar (Pay-as-you-go).</div>
           </div>
@@ -144,7 +138,7 @@
           <div class="provider-card" data-provider="offline" id="cardOffline">
             <div class="card-top">
               <span class="card-title">💻 100% Offline</span>
-              <span class="card-pill pill-gray">Unduh 1-Klik</span>
+              <span class="card-pill pill-gray">Opsional</span>
             </div>
             <div class="card-desc">Berjalan mandiri di laptop tanpa internet dan tanpa kuota API. Unduh model audio sekali klik.</div>
           </div>

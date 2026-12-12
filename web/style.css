@@ -1042,20 +1042,20 @@ body {
     white-space: nowrap;
   }
 
-  /* Tombol topbar & lencana lisensi: naik ke ukuran nyaman untuk jempol */
+  /* Tombol topbar & lencana lisensi: dibuat ringkas agar layar lebih lega */
   .btn-topbar,
-  .license-badge,
-  .topbar-chk {
-    min-height: 44px;
-    padding: 10px 12px;
-    font-size: 12px;
+  .license-badge {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 11px;
   }
 
   .status-indicator {
-    min-height: 32px;
+    min-height: 28px;
     display: inline-flex;
     align-items: center;
-    padding: 6px 10px;
+    padding: 5px 9px;
+    font-size: 10.5px;
   }
 
   /* --- Toolbar utama: bertumpuk & tombol besar --- */
@@ -1113,12 +1113,36 @@ body {
     white-space: nowrap;
   }
 
-  .provider-status-badge {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    padding: 10px 14px;
-    font-size: 12px;
+  /* --- Modal pengaturan: kartu provider ringkas, panel pakai lebar penuh --- */
+  .modal-settings {
+    max-width: 100%;
+    max-height: 92vh;
+  }
+
+  .modal-header {
+    padding: 12px 14px;
+  }
+
+  .modal-header .header-info p {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .provider-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .provider-card {
+    padding: 8px 10px;
+  }
+
+  .card-desc {
+    font-size: 10.5px;
+  }
+
+  .provider-detail-panel {
+    padding: 12px 14px;
   }
 
   /* --- Feed percakapan: teks tetap terbaca & tidak bikin scroll horizontal --- */
@@ -1228,10 +1252,10 @@ body {
   .modal-body {
     flex: 1;
     min-height: 0;
-    padding: 16px;
-    padding-left: calc(16px + env(safe-area-inset-left));
-    padding-right: calc(16px + env(safe-area-inset-right));
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    padding: 12px;
+    padding-left: calc(12px + env(safe-area-inset-left));
+    padding-right: calc(12px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
   /* Footer aksi notulensi tetap terjangkau di bagian bawah */

@@ -91,18 +91,20 @@ function setupEventListeners() {
   btnSourceSpeaker.addEventListener("click", () => switchAudioSource("system"));
   btnSourceMic.addEventListener("click", () => switchAudioSource("mic"));
 
-  // Mode Subtitle Bening Transparan
-  btnMini.addEventListener("click", () => toggleMiniMode(true));
+  // Mode Subtitle Bening Transparan (tombolnya tidak ada di versi web)
+  if (btnMini) btnMini.addEventListener("click", () => toggleMiniMode(true));
   btnRestoreFull.addEventListener("click", () => toggleMiniMode(false));
 
-  // Checkbox Selalu di Depan
-  onTopCheck.addEventListener("change", async (e) => {
-    try {
-      await invoke("set_always_on_top", { on: e.target.checked });
-    } catch (err) {
-      console.error("Gagal set always on top:", err);
-    }
-  });
+  // Checkbox Selalu di Depan (tidak ada di versi web)
+  if (onTopCheck) {
+    onTopCheck.addEventListener("change", async (e) => {
+      try {
+        await invoke("set_always_on_top", { on: e.target.checked });
+      } catch (err) {
+        console.error("Gagal set always on top:", err);
+      }
+    });
+  }
 
   // Bersihkan Riwayat
   btnClear.addEventListener("click", clearTranscriptFeed);
@@ -110,7 +112,7 @@ function setupEventListeners() {
 
   // Modal Pengaturan Provider
   btnSettings.addEventListener("click", () => showModal(settingsModal));
-  activeProviderBadge.addEventListener("click", () => showModal(settingsModal));
+  if (activeProviderBadge) activeProviderBadge.addEventListener("click", () => showModal(settingsModal));
   btnCloseSettings.addEventListener("click", () => hideModal(settingsModal));
 
   // Modal Lisensi & Trial
@@ -217,7 +219,7 @@ function updateToolbarProviderBadge() {
     openai: "🌐 STT: OpenAI Whisper (Berbayar)",
     offline: "💻 STT: 100% Offline Lokal",
   };
-  activeProviderBadge.textContent = map[currentProvider] || `STT: ${currentProvider}`;
+  if (activeProviderBadge) activeProviderBadge.textContent = map[currentProvider] || `STT: ${currentProvider}`;
 }
 
 // 4. DIRECT LINKS KE WEB DASHBOARD API
@@ -837,7 +839,7 @@ async function loadAppSettings() {
       if (settings.stt_provider) {
         selectProvider(settings.stt_provider);
       }
-      if (settings.always_on_top !== undefined) {
+      if (settings.always_on_top !== undefined && onTopCheck) {
         onTopCheck.checked = settings.always_on_top;
       }
     }
