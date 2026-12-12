@@ -101,12 +101,6 @@ body {
   color: var(--text-muted);
 }
 
-.titlebar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .license-badge {
   display: inline-flex;
   align-items: center;
@@ -154,15 +148,6 @@ body {
 .btn-topbar:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.2);
-}
-
-.topbar-chk {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  cursor: pointer;
 }
 
 .status-indicator {
@@ -999,71 +984,46 @@ body {
     border: none;
   }
 
-  /* --- Header / titlebar: boleh membungkus agar semua tombol terlihat --- */
+  /* --- Header: kini hanya memuat logo, jadi dibuat setipis mungkin --- */
   .app-titlebar {
     height: auto;
-    min-height: 44px;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 12px;
+    min-height: 34px;
+    padding: 5px 12px;
     padding-left: calc(12px + env(safe-area-inset-left));
     padding-right: calc(12px + env(safe-area-inset-right));
   }
 
   .app-logo {
-    font-size: 13px;
+    font-size: 12.5px;
     flex-wrap: wrap;
   }
 
   .sub-logo {
-    font-size: 11px;
-  }
-
-  /* Deretan tombol header: satu baris yang bisa digeser ke samping (swipe),
-     pola yang sama seperti NotulenSuaraPro, agar tombol tidak bertumpuk. */
-  .titlebar-right {
-    width: 100%;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    gap: 8px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-
-  .titlebar-right::-webkit-scrollbar {
-    height: 0;
-  }
-
-  /* Tombol di dalam baris geser tidak boleh menyusut / terpotong */
-  .titlebar-right > * {
-    flex: 0 0 auto;
-    white-space: nowrap;
+    font-size: 10.5px;
   }
 
   /* Tombol topbar & lencana lisensi: dibuat ringkas agar layar lebih lega */
   .btn-topbar,
   .license-badge {
-    min-height: 32px;
-    padding: 6px 10px;
-    font-size: 11px;
-  }
-
-  .status-indicator {
     min-height: 28px;
-    display: inline-flex;
-    align-items: center;
-    padding: 5px 9px;
+    padding: 4px 9px;
     font-size: 10.5px;
   }
 
-  /* --- Toolbar utama: bertumpuk & tombol besar --- */
+  .status-indicator {
+    min-height: 26px;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+
+  /* --- Toolbar utama: dua baris geser yang tipis --- */
   .app-toolbar {
-    padding: 10px 12px;
+    padding: 8px 12px;
     padding-left: calc(12px + env(safe-area-inset-left));
     padding-right: calc(12px + env(safe-area-inset-right));
-    gap: 10px;
+    gap: 8px;
   }
 
   /* Baris tombol operasi juga jadi baris geser (swipe) agar tidak bertumpuk */
@@ -1089,9 +1049,9 @@ body {
   }
 
   .btn-action {
-    min-height: 44px;
-    padding: 10px 14px;
-    font-size: 13px;
+    min-height: 34px;
+    padding: 7px 12px;
+    font-size: 12px;
     flex: 0 0 auto;
     white-space: nowrap;
     justify-content: center;
@@ -1105,9 +1065,9 @@ body {
 
   .source-btn {
     flex: 0 0 auto;
-    min-height: 44px;
-    padding: 10px 12px;
-    font-size: 12px;
+    min-height: 34px;
+    padding: 7px 11px;
+    font-size: 11.5px;
     justify-content: center;
     text-align: center;
     white-space: nowrap;
@@ -1390,11 +1350,11 @@ body {
   }
 
   .source-btn {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .btn-action {
-    font-size: 12.5px;
+    font-size: 11.5px;
   }
 
   .sub-en-cinematic {

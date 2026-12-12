@@ -18,37 +18,33 @@
         <span>Terjemah Live Pro</span>
         <span class="sub-logo">Inggris &rarr; Indonesia</span>
       </div>
-      <div class="titlebar-right">
-        <span id="trialBadge" class="license-badge" title="Klik untuk informasi lisensi atau aktivasi">⏳ Trial 7 Hari</span>
-        <button id="btnSettings" class="btn-topbar">⚙️ Pengaturan</button>
-        <div id="status" class="status-indicator off">Siap</div>
-      </div>
     </header>
 
     <!-- Toolbar Pengoperasian & Sumber Suara -->
     <section class="app-toolbar">
       <div class="toolbar-left">
-        <button id="btnStart" class="btn-action btn-primary">▶ Mulai Terjemah</button>
+        <button id="btnStart" class="btn-action btn-primary">▶ Mulai</button>
         <button id="btnStop" class="btn-action btn-danger" disabled>⏹ Stop</button>
 
-        <!-- Sakelar Sumber Audio: Speaker (Zoom/GMeet) vs Mic (Offline) -->
+        <!-- Sakelar Sumber Audio: Suara Online (Zoom/GMeet) vs Offline (Mic) -->
         <div class="audio-source-switch">
           <button class="source-btn active" id="btnSourceSpeaker" title="Tangkap suara pembicara dari Zoom, GMeet, YouTube, atau panggilan laptop">
-            🔊 Speaker (Zoom / GMeet)
+            🔊 Suara Online
           </button>
           <button class="source-btn" id="btnSourceMic" title="Tangkap suara pembicara langsung di ruangan menggunakan mikrofon laptop">
-            🎙️ Mic (Meeting Offline / Ruangan)
+            🎙️ Offline
           </button>
         </div>
       </div>
 
       <div class="toolbar-right">
         <button id="btnSummary" class="btn-action btn-secondary" title="Rangkum hasil pembicaraan menjadi Notulensi Rapat">
-          📋 Buat Notulensi
+          📋 Notulen
         </button>
-        <button id="btnClear" class="btn-action btn-ghost" title="Hapus seluruh riwayat teks saat ini">
-          🗑️ Bersihkan
-        </button>
+        <button id="btnClear" class="btn-action btn-ghost" title="Hapus seluruh riwayat teks saat ini">🗑️</button>
+        <span id="trialBadge" class="license-badge" title="Klik untuk informasi lisensi atau aktivasi">⏳ 7 Hari</span>
+        <button id="btnSettings" class="btn-topbar">⚙️ Pengaturan</button>
+        <div id="status" class="status-indicator off">Siap</div>
       </div>
     </section>
 

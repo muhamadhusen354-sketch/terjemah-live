@@ -60,6 +60,7 @@ const btnDownloadDocx = document.getElementById("btnDownloadDocx");
 
 // State Aplikasi
 let isRunning = false;
+let isPaused = false; // true saat sesi dijeda lewat tombol Pause
 let currentSource = "system"; // 'system' (speaker) atau 'mic'
 let currentProvider = "groq"; // 'groq', 'deepgram', 'gemini', 'openai', 'offline'
 let isMiniMode = false;
@@ -80,7 +81,7 @@ async function initApp() {
 // 1. SETUP EVENT LISTENERS
 function setupEventListeners() {
   // Tombol Kontrol Mulai / Stop
-  btnStart.addEventListener("click", startTranslation);
+  btnStart.addEventListener("click", toggleStartPause);
   btnStop.addEventListener("click", stopTranslation);
   btnMiniToggleStart.addEventListener("click", () => {
     if (isRunning) stopTranslation();
@@ -437,6 +438,13 @@ async function setupOfflineTranslateDownload() {
 // =============================================================================
 // STREAM TRANSLATION & TAURI IPC
 // =============================================================================
+// Tombol Mulai beralih fungsi: Mulai -> Pause -> Lanjut (3 status)
+function toggleStartPause() {
+  if (!isRunning) return startTranslation();
+  if (isPaused) return resumeTranslation();
+  return pauseTranslation();
+}
+
 async function startTranslation() {
   if (isRunning) return;
 
@@ -450,10 +458,12 @@ async function startTranslation() {
     });
 
     isRunning = true;
-    btnStart.disabled = true;
+    isPaused = false;
+    btnStart.disabled = false;
+    btnStart.textContent = "⏸ Pause";
     btnStop.disabled = false;
     btnMiniToggleStart.textContent = "⏸";
-    statusIndicator.textContent = currentSource === "mic" ? "Mendengarkan Mic..." : "Mendengarkan Speaker...";
+    statusIndicator.textContent = currentSource === "mic" ? "Mendengarkan Offline..." : "Mendengarkan Suara Online...";
 
     // Hapus placeholder jika ada
     if (emptyStatePlaceholder) emptyStatePlaceholder.style.display = "none";
@@ -461,8 +471,42 @@ async function startTranslation() {
     console.error("Gagal start_translate:", err);
     statusIndicator.textContent = "Error";
     statusIndicator.className = "status-indicator off";
-    alert("Gagal memulai terjemahan: " + err + "\nPastikan API Key sudah disimpan di menu Pengaturan Provider.");
+    alert("Gagal memulai terjemahan: " + err + "\nPastikan API Key sudah disimpan di menu Pengaturan.");
   }
+}
+
+async function pauseTranslation() {
+  if (!isRunning || isPaused) return;
+
+  try {
+    await invoke("pause_translate");
+  } catch (err) {
+    console.error("Gagal pause_translate:", err);
+    alert("Gagal menjeda terjemahan: " + err);
+    return;
+  }
+
+  isPaused = true;
+  btnStart.textContent = "▶ Lanjut";
+  statusIndicator.textContent = "Dijeda";
+  statusIndicator.className = "status-indicator off";
+}
+
+async function resumeTranslation() {
+  if (!isRunning || !isPaused) return;
+
+  try {
+    await invoke("resume_translate");
+  } catch (err) {
+    console.error("Gagal resume_translate:", err);
+    alert("Gagal melanjutkan terjemahan: " + err);
+    return;
+  }
+
+  isPaused = false;
+  btnStart.textContent = "⏸ Pause";
+  statusIndicator.textContent = currentSource === "mic" ? "Mendengarkan Offline..." : "Mendengarkan Suara Online...";
+  statusIndicator.className = "status-indicator on";
 }
 
 async function stopTranslation() {
@@ -475,7 +519,9 @@ async function stopTranslation() {
   }
 
   isRunning = false;
+  isPaused = false;
   btnStart.disabled = false;
+  btnStart.textContent = "▶ Mulai";
   btnStop.disabled = true;
   btnMiniToggleStart.textContent = "▶";
   statusIndicator.textContent = "Siap";
@@ -641,7 +687,7 @@ async function loadLicenseStatus() {
 
     if (status.licensed) {
       // Lisensi Permanen Aktif
-      trialBadge.textContent = "⭐ Lisensi Pro Aktif";
+      trialBadge.textContent = "⭐ Pro";
       trialBadge.className = "license-badge pro";
       licStatusTitle.textContent = "Lisensi Komersial Aktif (Pro)";
       licStatusSubtitle.textContent = "Aplikasi terdaftar permanen seumur hidup untuk perangkat ini.";
@@ -649,18 +695,18 @@ async function loadLicenseStatus() {
       licActivationFeedback.textContent = "✓ Lisensi aktif dan valid untuk perangkat ini.";
       licActivationFeedback.className = "key-hint-status ok";
     } else {
-      // Mode Trial
+      // Mode Percobaan
       const days = status.trial_days_left !== undefined ? status.trial_days_left : 7;
       licDaysNumber.textContent = days;
       if (days <= 0) {
-        trialBadge.textContent = "⚠️ Trial Habis";
+        trialBadge.textContent = "⚠️ Habis";
         trialBadge.className = "license-badge expired";
-        licStatusTitle.textContent = "Masa Percobaan Trial Telah Berakhir";
+        licStatusTitle.textContent = "Masa Percobaan Telah Berakhir";
         licStatusSubtitle.textContent = "Silakan hubungi pengembang (Zaki Zain) untuk mendapatkan kode lisensi permanen.";
       } else {
-        trialBadge.textContent = `⏳ Trial ${days} Hari`;
+        trialBadge.textContent = `⏳ ${days} Hari`;
         trialBadge.className = "license-badge";
-        licStatusTitle.textContent = `Masa Percobaan Trial Aktif (${days} Hari Tersisa)`;
+        licStatusTitle.textContent = `Masa Percobaan Aktif (${days} Hari Tersisa)`;
       }
     }
   } catch (err) {

@@ -352,6 +352,7 @@ async function ensureLic() {
 // INTI LIVE TRANSLATION (rolling recorder → STT → terjemahan)
 // =============================================================================
 let running = false;
+let paused = false; // true saat sesi dijeda (rekaman dihentikan sementara)
 let recTimer = null, vadTimer = null;
 let curRec = null;
 let audioCtx = null, analyser = null, analyserData = null;
@@ -359,6 +360,7 @@ let tracksToStop = [];
 let inFlight = false, flightStart = 0, curCtl = null;
 let speechDetected = false;
 let lastTranslateErrAt = 0;
+let cycleRef = null; // referensi fungsi siklus rekaman, dipakai saat melanjutkan (resume)
 
 function pickMime() {
   const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -568,11 +570,12 @@ async function startTranslate(source, provider) {
   }
 
   running = true;
+  paused = false;
   const mime = pickMime();
   setupAnalyser(stream);
 
   const cycle = () => {
-    if (!running) return;
+    if (!running || paused) return;
     speechDetected = !analyser; // jika tanpa VAD, anggap selalu berbicara
     let mr;
     try { mr = new MediaRecorder(stream, Object.assign(mime ? { mimeType: mime } : {}, { audioBitsPerSecond: 32000 })); }
@@ -580,7 +583,7 @@ async function startTranslate(source, provider) {
     const chunks = [];
     mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
-      if (chunks.length && speechDetected && running) {
+      if (chunks.length && speechDetected && running && !paused) {
         const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
         if (blob.size > MIN_CHUNK_BYTES) {
           if (inFlight) {
@@ -602,11 +605,34 @@ async function startTranslate(source, provider) {
     curRec = mr;
     recTimer = setTimeout(() => { if (mr && mr.state === 'recording') { try { mr.stop(); } catch { /* abaikan */ } } }, CHUNK_MS);
   };
+  cycleRef = cycle;
   cycle();
+}
+
+// Jeda sesi: rekaman dihentikan dan tidak ada kiriman ke STT, tetapi koneksi
+// audio (stream) tetap hidup sehingga bisa dilanjutkan tanpa memilih sumber lagi.
+function pauseTranslate() {
+  if (!running || paused) return false;
+  paused = true;
+  if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+  if (curRec) { try { curRec.stop(); } catch { /* abaikan */ } curRec = null; }
+  speechDetected = false;
+  return true;
+}
+
+// Lanjutkan sesi setelah dijeda.
+function resumeTranslate() {
+  if (!running || !paused) return false;
+  paused = false;
+  speechDetected = true; // anggap langsung ada suara; VAD akan menyesuaikan
+  if (cycleRef) cycleRef();
+  return true;
 }
 
 async function stopTranslate() {
   running = false;
+  paused = false;
+  cycleRef = null;
   if (recTimer) { clearTimeout(recTimer); recTimer = null; }
   if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
   if (curRec) { try { curRec.stop(); } catch { /* abaikan */ } curRec = null; }
@@ -755,7 +781,10 @@ const CMD = {
   },
   start_translate: async a => startTranslate((a || {}).source, (a || {}).provider),
   stop_translate: async () => stopTranslate(),
+  pause_translate: async () => pauseTranslate(),
+  resume_translate: async () => resumeTranslate(),
   is_running: async () => running,
+  is_paused: async () => paused,
   generate_meeting_summary: async a => generateSummary((a || {}).enTranscript, (a || {}).idTranscript),
   open_external_url: async a => { window.open((a || {}).url, '_blank', 'noopener'); },
   save_summary_file: async a => saveSummaryFile((a || {}).content, (a || {}).format),
