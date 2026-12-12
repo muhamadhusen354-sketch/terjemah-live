@@ -32,6 +32,9 @@ jobs:
 
       - name: Siapkan GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          # Coba aktifkan Pages otomatis bila belum diaktifkan di Settings.
+          enablement: true
 
       - name: Unggah folder web sebagai artefak
         uses: actions/upload-pages-artifact@v3
