@@ -1019,11 +1019,27 @@ body {
     font-size: 11px;
   }
 
+  /* Deretan tombol header: satu baris yang bisa digeser ke samping (swipe),
+     pola yang sama seperti NotulenSuaraPro, agar tombol tidak bertumpuk. */
   .titlebar-right {
     width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: flex-start;
     gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .titlebar-right::-webkit-scrollbar {
+    height: 0;
+  }
+
+  /* Tombol di dalam baris geser tidak boleh menyusut / terpotong */
+  .titlebar-right > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   /* Tombol topbar & lencana lisensi: naik ke ukuran nyaman untuk jempol */
@@ -1050,34 +1066,51 @@ body {
     gap: 10px;
   }
 
+  /* Baris tombol operasi juga jadi baris geser (swipe) agar tidak bertumpuk */
   .toolbar-left,
   .toolbar-right {
     width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .toolbar-left::-webkit-scrollbar,
+  .toolbar-right::-webkit-scrollbar {
+    height: 0;
+  }
+
+  .toolbar-left > *,
+  .toolbar-right > * {
+    flex: 0 0 auto;
   }
 
   .btn-action {
     min-height: 44px;
     padding: 10px 14px;
     font-size: 13px;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
     justify-content: center;
   }
 
-  /* Sakelar sumber audio jadi dua tombol besar yang sejajar */
+  /* Sakelar sumber audio: ikut baris geser, lebarnya sesuai isi teks */
   .audio-source-switch {
-    width: 100%;
-    flex: 1 1 100%;
+    width: auto;
+    flex: 0 0 auto;
   }
 
   .source-btn {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-height: 44px;
-    padding: 10px 10px;
+    padding: 10px 12px;
     font-size: 12px;
     justify-content: center;
     text-align: center;
+    white-space: nowrap;
   }
 
   .provider-status-badge {
